@@ -266,4 +266,8 @@ test('Frankfurt-Portal: Annahmefrist 30 Tage (Tag 30 schon zu alt), Hanau weiter
   assert.equal(verjaehrung({ ...ffm, tattag: vor(30) }).verjaehrt, true)
   assert.equal(verjaehrung({ ...ffm, tattag: vor(30) }).annahme, true)
   assert.match(verjaehrung({ ...ffm, tattag: vor(30) }).text, /letzten 30 Tage/)
+  // Countdown ab Tag 10 (20 Resttage), nicht erst 14 Tage vor Ablauf.
+  assert.equal(verjaehrung({ ...ffm, tattag: vor(9) }).bald, false)
+  assert.equal(verjaehrung({ ...ffm, tattag: vor(10) }).bald, true)
+  assert.equal(verjaehrung({ ...ffm, tattag: vor(10) }).warnTage, 20)
 })

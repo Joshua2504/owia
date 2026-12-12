@@ -59,8 +59,14 @@ export function annahmeFristProblem(r: TatDaten, city: unknown, stadt: string, n
   if (!tat) return null
   return berlinTag(now) >= fristEnde(tat, city) ? `${stadt} nimmt nur Taten der letzten ${fristText(city)} an.` : null
 }
-/** Ab so vielen Resttagen wird vor der nahenden Verjährung gewarnt. */
+/** Ab so vielen Resttagen wird vor der nahenden Verjährung gewarnt. Bei
+ *  Fristen in Tagen (Frankfurt: 30) schon nach dem ersten Drittel – 14 Tage
+ *  vorher wäre erst ab Tag 16, das war zu spät (12/2026). */
 const WARN_TAGE = 14
+export function warnTage(city: unknown): number {
+  const tage = fristTage(city)
+  return tage ? Math.round(tage * 2 / 3) : WARN_TAGE
+}
 
 type DateLike = Date | string | null | undefined
 // Bewusst lose: DB-Zeilen (RowDataPacket) und View-Objekte gehen direkt hinein.
@@ -100,6 +106,8 @@ export type VerjaehrungStatus = {
   /** 2 = Annahmefrist der Stadt, 3 = Verjährung; tage = Annahmefrist in Tagen
    *  (hat Vorrang); annahme = kürzere Frist der Stadt statt Verjährung; text für Hinweise. */
   monate: number; tage: number | null; annahme: boolean; text: string
+  /** Ab so vielen Resttagen gilt bald (Hinweise, report-form.js). */
+  warnTage: number
 }
 
 export function verjaehrung(r: TatDaten, now = new Date()): VerjaehrungStatus {
@@ -108,13 +116,14 @@ export function verjaehrung(r: TatDaten, now = new Date()): VerjaehrungStatus {
   const monate = fristMonate(stadt)
   const tage = fristTage(stadt)
   const annahme = !!tage || monate < FRIST_MONATE
+  const warn = warnTage(stadt)
   const text = annahme
     ? `Die Tat ist zu alt – ${(isCityId(stadt) && CITIES[stadt].name) || 'die Stadt'} nimmt nur Taten der letzten ${fristText(stadt)} an.`
     : 'Die Tat liegt mehr als drei Monate zurück und ist verjährt.'
-  if (!ab) return { verjaehrt: false, bald: false, ab: null, restTage: null, monate, tage, annahme, text }
+  if (!ab) return { verjaehrt: false, bald: false, ab: null, restTage: null, monate, tage, annahme, text, warnTage: warn }
   const heute = berlinTag(now)
   const restTage = Math.round((ab.getTime() - heute.getTime()) / 86_400_000)
-  return { verjaehrt: restTage <= 0, bald: restTage > 0 && restTage <= WARN_TAGE, ab, restTage, monate, tage, annahme, text }
+  return { verjaehrt: restTage <= 0, bald: restTage > 0 && restTage <= warn, ab, restTage, monate, tage, annahme, text, warnTage: warn }
 }
 
 export function isVerjaehrt(r: TatDaten): boolean {

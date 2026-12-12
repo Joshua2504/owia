@@ -1946,7 +1946,7 @@
         rest = Math.round((ab - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000)
       }
       const verjaehrt = rest !== null && rest <= 0
-      const bald = rest !== null && rest > 0 && rest <= 14
+      const bald = rest !== null && rest > 0 && rest <= (Number(hint.dataset.warn) || 14)
       hint.hidden = !verjaehrt && !bald
       box.className = 'alert ' + (verjaehrt ? 'alert-danger' : 'alert-warning') + ' py-2 px-3 small mb-0'
       box.textContent = verjaehrt

@@ -693,6 +693,50 @@ export const MailService = {
     })
   },
 
+  /** Erinnerung: Entwürfe, deren Annahmefrist bald abläuft (services/fristErinnerung.ts).
+   *  reports tragen vj = verjaehrung(r) (restTage, text). */
+  async sendFristErinnerung(
+    user: mysql.RowDataPacket,
+    reports: (mysql.RowDataPacket & { vj: { restTage: number | null; text: string } })[]
+  ): Promise<void> {
+    const transport = createTransport()
+    const base = appUrl()
+    const tage = (n: number | null) => (n === 1 ? 'noch 1 Tag' : `noch ${n} Tage`)
+    const tag = (d: unknown) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d || ''))
+      return m ? `${m[3]}.${m[2]}.${m[1]}` : ''
+    }
+    const zeilen = reports.map((r) =>
+      `- ${r.aktenzeichen}${r.kennzeichen ? ` · ${kennzeichenMitLand(r)}` : ''}${r.tattag ? ` · Tat am ${tag(r.tattag)}` : ''}${r.tatort ? ` · ${r.tatort}` : ''} – ${tage(r.vj.restTage)}\n  ${base}/anzeige/${r.aktenzeichen}/bearbeiten`
+    )
+    // Fristtext ohne den „zu alt"-Vorspann: „… nimmt nur Taten der letzten 30 Tage an."
+    const grund = reports[0].vj.text.replace(/^.*?–\s*/, '')
+    const eins = reports.length === 1
+    await transport.sendMail({
+      from: systemFrom(),
+      to: user.email,
+      subject: eins
+        ? `Erinnerung: Entwurf ${reports[0].aktenzeichen} bald einreichen (${tage(reports[0].vj.restTage)})`
+        : `Erinnerung: ${reports.length} Entwürfe bald einreichen`,
+      text: [
+        user.vorname ? `Hallo ${user.vorname},` : 'Hallo,',
+        '',
+        eins
+          ? 'dein Entwurf ist noch nicht eingereicht und die Frist läuft bald ab:'
+          : 'diese Entwürfe sind noch nicht eingereicht und ihre Frist läuft bald ab:',
+        '',
+        ...zeilen,
+        '',
+        `${grund.charAt(0).toUpperCase()}${grund.slice(1)} Danach lässt sich die Anzeige nicht mehr einreichen.`,
+        '',
+        `Alle Entwürfe: ${base}/anzeigen`,
+        '',
+        'Diese Erinnerung kommt für jeden Entwurf nur einmal.',
+        ...GRUSS,
+      ].join('\n'),
+    })
+  },
+
   /** Info an den Nutzer: die Prüfung hat die Anzeige zurück in den Entwurf gegeben. */
   async sendReportRejected(
     user: mysql.RowDataPacket,

@@ -36,6 +36,7 @@ import mobileAppRoutes from '../src/routes/mobileApp'
 import { appPlatform, isReviewAccount, reviewCodeMatches } from '../src/config/mobileApp'
 import { submitDraft } from '../src/routes/reports/submit'
 import { reportDir } from '../src/services/drafts'
+import { fristErinnerungenEinreihen } from '../src/services/fristErinnerung'
 
 // Harte Schranke: Diese Suite darf niemals auf einer vorhandenen DB laufen.
 if (process.env.OWIA_TEST_ONLY !== '1' || process.env.DB_NAME !== 'owia_test' || process.env.DB_HOST !== 'db') {
@@ -87,8 +88,8 @@ after(async () => { await pool.end() })
 
 test('Migrationen sind vollständig und wiederholbar', async () => {
   const rows = await query('SELECT filename FROM schema_migrations ORDER BY filename')
-  assert.equal(rows.at(-1)?.filename, '0051_auto_schwaerzen.sql')
-  assert.equal(rows.length, 51)
+  assert.equal(rows.at(-1)?.filename, '0052_frist_erinnerung.sql')
+  assert.equal(rows.length, 52)
 })
 
 test('Versand-Takt: höchstens ein Versand je VERSAND_ABSTAND_SEK, Freigabe gibt den Platz zurück', async () => {
@@ -441,6 +442,48 @@ test('Admin-Prüfung zeigt Fotos und alle Angaben auch ohne PDF, Bildrouten nur 
   } finally {
     await app.close()
     await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('Frist-Erinnerung: einmal je Entwurf ab 10 Resttagen, nur Fristen in Tagen, nur tagsüber', async () => {
+  const [u] = await pool.execute<mysql.ResultSetHeader>(
+    "INSERT INTO users(email, vorname, nachname) VALUES (?, 'Erika', 'Muster')", [`frist-${++counter}@example.invalid`]
+  )
+  const owner = u.insertId
+  const entwurf = async (city: string, tatort: string, vorTagen: number) => {
+    const [r] = await pool.execute<mysql.ResultSetHeader>(
+      `INSERT INTO reports(user_id, aktenzeichen, status, city, tatort, kennzeichen, tattag)
+       VALUES (?, ?, 'entwurf', ?, ?, 'F XY 1', CURDATE() - INTERVAL ? DAY)`,
+      [owner, `OWiA-${String(++counter).padStart(6, '0')}`, city, tatort, vorTagen]
+    )
+    return r.insertId
+  }
+  const ffm = 'Zeil 1, 60313 Frankfurt am Main'
+  const faellig = await entwurf('frankfurt', ffm, 21)
+  const faellig2 = await entwurf('frankfurt', ffm, 25)
+  const frisch = await entwurf('frankfurt', ffm, 5)
+  const abgelaufen = await entwurf('frankfurt', ffm, 35)
+  const wiesbaden = await entwurf('wiesbaden', 'Kirchgasse 1, 65183 Wiesbaden', 55)
+  await pool.execute("DELETE FROM jobs WHERE type='mail.frist-erinnerung'")
+  const mittag = new Date(); mittag.setUTCHours(11, 0, 0, 0)
+  const nacht = new Date(); nacht.setUTCHours(1, 0, 0, 0)
+  try {
+    assert.equal(await fristErinnerungenEinreihen(nacht), 0)
+    assert.ok(await fristErinnerungenEinreihen(mittag) >= 1)
+    const jobs = await query("SELECT payload FROM jobs WHERE type='mail.frist-erinnerung'")
+    const meine = jobs.map((j) => (typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload)).filter((p) => p.userId === owner)
+    assert.equal(meine.length, 1)
+    assert.deepEqual([...meine[0].reportIds].sort(), [faellig, faellig2].sort())
+    const markiert = await query('SELECT id FROM reports WHERE user_id=? AND frist_erinnert_at IS NOT NULL', [owner])
+    assert.deepEqual(markiert.map((r) => r.id).sort(), [faellig, faellig2].sort())
+    for (const id of [frisch, abgelaufen, wiesbaden]) assert.ok(!markiert.some((r) => r.id === id))
+    // Zweiter Lauf: keine weitere Mail für dieselben Entwürfe.
+    await fristErinnerungenEinreihen(mittag)
+    const nochmal = await query("SELECT payload FROM jobs WHERE type='mail.frist-erinnerung'")
+    assert.equal(nochmal.length, jobs.length)
+  } finally {
+    await pool.execute("DELETE FROM jobs WHERE type='mail.frist-erinnerung'")
+    await pool.execute('DELETE FROM reports WHERE user_id=?', [owner])
   }
 })
 

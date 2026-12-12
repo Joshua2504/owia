@@ -51,6 +51,7 @@ import { pool } from './db/connection'
 import { purgeTrash, PDF_DIR, UPLOAD_DIR } from './services/drafts'
 import { fillMissingTatorte } from './services/tatortFill'
 import { schwaerzenNachholen } from './services/dritteSchwaerzen'
+import { fristErinnerungenEinreihen } from './services/fristErinnerung'
 import { verstossGesperrt } from './services/portale'
 import { zaehleAufruf } from './services/aufrufe'
 import aufrufeRoutes from './routes/aufrufe'
@@ -334,6 +335,18 @@ async function main() {
   }
   setTimeout(schwaerzen, 60 * 1000)
   setInterval(schwaerzen, 15 * 60 * 1000)
+
+  // Erinnerungsmail vor Ablauf kurzer Annahmefristen (services/fristErinnerung.ts).
+  const fristErinnern = async () => {
+    try {
+      const n = await fristErinnerungenEinreihen()
+      if (n) app.log.info({ nutzer: n }, 'Frist-Erinnerungen eingereiht')
+    } catch (err) {
+      app.log.warn({ err }, 'Frist-Erinnerungen fehlgeschlagen')
+    }
+  }
+  setTimeout(fristErinnern, 2 * 60 * 1000)
+  setInterval(fristErinnern, 60 * 60 * 1000)
 
   // Hintergrund-Jobs (services/jobs.ts): Import-Gruppierung, PDFs, Mails, Versand.
   await startJobRunner(app.log)
