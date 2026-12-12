@@ -509,6 +509,7 @@
     stage.className = 'redact-stage'
     col.appendChild(stage)
 
+    // Eine Zeile unter dem Foto: Aufnahmezeit links, Upload-/Fehlerstatus rechts.
     const meta = document.createElement('div')
     meta.className = 'photo-card-meta'
     const dateEl = document.createElement('span')
@@ -527,69 +528,74 @@
     progressWrap.appendChild(progressBar)
     col.appendChild(progressWrap)
 
-    // Vorschläge aus dem Foto (Kennzeichen-Erkennung, GPS) als kleine Links.
-    const hints = document.createElement('div')
-    hints.className = 'photo-card-hints'
-    const plateBtn = mkBtn('🚗', 'btn-link p-0')
+    // Werkzeugleiste auf dem Foto (unten rechts): die zwei häufigsten
+    // Werkzeuge direkt – ein Klick öffnet das Foto groß mit aktivem Werkzeug –,
+    // alles Seltenere im „⋯"-Menü. Vorher trug jede Kachel drei Reihen Knöpfe
+    // und zwei Linkzeilen; bei zehn Fotos stand das Formular weit unten.
+    const bar = document.createElement('div')
+    bar.className = 'photo-card-bar'
+    const quickBlack = mkBtn('⬛', 'photo-card-tool')
+    quickBlack.setAttribute('aria-label', 'Schwärzen')
+    quickBlack.title = 'Schwärzen – Bereiche schwarz übermalen (Gesichter, fremde Kennzeichen)'
+    quickBlack.addEventListener('click', () => openWithTool(item, 'black'))
+    const quickCrop = mkBtn('✂️', 'photo-card-tool')
+    quickCrop.setAttribute('aria-label', 'Zuschneiden')
+    quickCrop.title = 'Zuschneiden – Bildausschnitt wählen'
+    quickCrop.addEventListener('click', () => openWithTool(item, 'crop'))
+
+    // „⋯"-Menü (Bootstrap-Dropdown; fixed, damit es nicht an der Kachel abschneidet).
+    const menuWrap = document.createElement('div')
+    menuWrap.className = 'dropdown'
+    const menuBtn = mkBtn('⋯', 'photo-card-tool')
+    menuBtn.setAttribute('data-bs-toggle', 'dropdown')
+    menuBtn.setAttribute('data-bs-popper-config', '{"strategy":"fixed"}')
+    menuBtn.setAttribute('aria-expanded', 'false')
+    menuBtn.setAttribute('aria-label', 'Weitere Aktionen für dieses Foto')
+    menuBtn.title = 'Weitere Aktionen'
+    const menu = document.createElement('div')
+    menu.className = 'dropdown-menu dropdown-menu-end shadow photo-card-menu'
+    const mkItem = (label, cls) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'dropdown-item' + (cls ? ' ' + cls : '')
+      b.textContent = label
+      return b
+    }
+    // Vorschläge aus dem Foto (Kennzeichen-Erkennung, GPS) – nur sichtbar,
+    // wenn das Foto etwas liefert (setItemPlate/setItemGps).
+    const plateBtn = mkItem('🚗')
     plateBtn.style.display = 'none'
     plateBtn.addEventListener('click', () => {
       if (!item.detectedPlate) return
       applyPlateToField(item.detectedPlate, 'Kennzeichen vom Foto übernommen – bitte prüfen.')
     })
-    const gpsBtn = mkBtn('📍 Ort & Zeit', 'btn-link p-0')
+    const gpsBtn = mkItem('📍 Ort & Zeit übernehmen')
     gpsBtn.title = 'Tatort und Uhrzeit aus diesem Foto übernehmen'
     gpsBtn.style.display = 'none'
     gpsBtn.addEventListener('click', () => applyGpsFromItem(item, gpsBtn))
-    hints.appendChild(plateBtn)
-    hints.appendChild(gpsBtn)
-    col.appendChild(hints)
-
-    // Aktionen: Reihenfolge (das erste Foto ist u.a. Karten-Marker), Bearbeiten
-    // aufklappen, Entfernen.
-    const actions = document.createElement('div')
-    actions.className = 'photo-card-actions'
-    const moveLeft = mkBtn('◀', 'btn-outline-secondary')
-    moveLeft.title = 'Weiter nach vorne'
-    moveLeft.setAttribute('aria-label', 'Foto weiter nach vorne')
+    // Reihenfolge: das erste Foto ist u.a. Karten-Marker und Übersichtsfoto.
+    const moveLeft = mkItem('◀ Nach vorne')
     moveLeft.addEventListener('click', () => moveItem(item, -1))
-    const moveRight = mkBtn('▶', 'btn-outline-secondary')
-    moveRight.title = 'Weiter nach hinten'
-    moveRight.setAttribute('aria-label', 'Foto weiter nach hinten')
+    const moveRight = mkItem('▶ Nach hinten')
     moveRight.addEventListener('click', () => moveItem(item, 1))
-    const editBtn = mkBtn('', 'btn-outline-secondary flex-fill')
-    editBtn.innerHTML = '<span class="pc-label">Mehr </span>…'
-    editBtn.title = 'Weitere Werkzeuge: Verpixeln, Drehen'
+    const editBtn = mkItem('▩ Verpixeln, ⟳ Drehen …')
+    editBtn.title = 'Alle Werkzeuge: Schwärzen, Verpixeln, Zuschneiden, Drehen'
     editBtn.setAttribute('aria-expanded', 'false')
     editBtn.addEventListener('click', () => toggleTools(item))
-    const remove = mkBtn('🗑', 'btn-outline-danger')
-    remove.title = 'Foto entfernen'
-    remove.setAttribute('aria-label', 'Foto entfernen')
+    const remove = mkItem('🗑 Foto entfernen', 'text-danger')
     remove.addEventListener('click', () => removeItem(item))
-    actions.appendChild(moveLeft)
-    actions.appendChild(moveRight)
-    actions.appendChild(editBtn)
-    actions.appendChild(remove)
-
-    // Die häufigsten Werkzeuge direkt auf der Karte: ein Klick öffnet das Foto
-    // groß mit bereits aktivem Werkzeug – sofort losziehen.
-    const quick = document.createElement('div')
-    quick.className = 'photo-card-quick'
-    // Beschriftung (.pc-label) blendet app.css auf schmalen Handys aus – dann
-    // passen beide Werkzeuge in eine Reihe.
-    const quickBlack = mkBtn('', 'btn-outline-dark flex-fill')
-    quickBlack.innerHTML = '⬛<span class="pc-label"> Schwärzen</span>'
-    quickBlack.setAttribute('aria-label', 'Schwärzen')
-    quickBlack.title = 'Bereiche schwarz übermalen (Gesichter, fremde Kennzeichen)'
-    quickBlack.addEventListener('click', () => openWithTool(item, 'black'))
-    const quickCrop = mkBtn('', 'btn-outline-dark flex-fill')
-    quickCrop.innerHTML = '✂️<span class="pc-label"> Zuschneiden</span>'
-    quickCrop.setAttribute('aria-label', 'Zuschneiden')
-    quickCrop.title = 'Bildausschnitt wählen'
-    quickCrop.addEventListener('click', () => openWithTool(item, 'crop'))
-    quick.appendChild(quickBlack)
-    quick.appendChild(quickCrop)
-    col.appendChild(quick)
-    col.appendChild(actions)
+    const sep = () => { const hr = document.createElement('hr'); hr.className = 'dropdown-divider'; return hr }
+    // Am Handy trägt die Kachel nur „⋯" – Schwärzen/Zuschneiden stehen dann
+    // oben im Menü (app.css .photo-card-menu-quick).
+    const menuBlack = mkItem('⬛ Schwärzen', 'photo-card-menu-quick')
+    menuBlack.addEventListener('click', () => openWithTool(item, 'black'))
+    const menuCrop = mkItem('✂️ Zuschneiden', 'photo-card-menu-quick')
+    menuCrop.addEventListener('click', () => openWithTool(item, 'crop'))
+    ;[menuBlack, menuCrop, plateBtn, gpsBtn, editBtn, sep(), moveLeft, moveRight, sep(), remove].forEach((el) => menu.appendChild(el))
+    menuWrap.appendChild(menuBtn)
+    menuWrap.appendChild(menu)
+    ;[quickBlack, quickCrop, menuWrap].forEach((el) => bar.appendChild(el))
+    media.appendChild(bar)
 
     // Ausklappbare Werkzeuge: Schwärzen, Verpixeln, Zuschneiden, Drehen. Jeder
     // Werkzeug-Button ist ein Toggle; ohne aktives Werkzeug scrollt Wischen
@@ -752,7 +758,7 @@
       btn.style.display = 'none'
       return
     }
-    btn.textContent = '🚗 ' + item.detectedPlate
+    btn.textContent = '🚗 ' + item.detectedPlate + ' übernehmen'
     btn.title = 'Erkanntes Kennzeichen ins Formular übernehmen'
     btn.style.display = ''
   }

@@ -999,8 +999,8 @@ html.has-editor-dialog { overflow: hidden; }
 
 .photo-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.6rem;
 }
 .photo-empty {
   padding: 1.5rem;
@@ -1082,13 +1082,31 @@ html.has-editor-dialog { overflow: hidden; }
   font-size: 0.75rem;
   color: var(--bs-secondary-color);
   min-height: 1.1em;
+  line-height: 1.2;
 }
 .photo-card-status { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.photo-card-hints { display: flex; flex-wrap: wrap; gap: 0 0.75rem; font-size: 0.8125rem; }
-.photo-card-hints .btn { font-size: inherit; text-decoration: none; }
-.photo-card-actions { display: flex; gap: 0.25rem; margin-top: auto; }
-.photo-card-actions .btn { padding-left: 0.45rem; padding-right: 0.45rem; white-space: nowrap; }
-.photo-card-actions .flex-fill { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Werkzeuge auf dem Foto (report-form.js buildCard): ⬛ ✂️ ⋯ unten rechts. */
+.photo-card-bar { position: absolute; right: 0.3rem; bottom: 0.3rem; display: flex; gap: 0.25rem; }
+.photo-card-tool {
+  display: inline-grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92); color: #212529; font-size: 0.9rem; line-height: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.photo-card-tool:hover, .photo-card-tool:focus-visible, .photo-card-tool[aria-expanded="true"] { background: #fff; color: #000; outline: 2px solid var(--owia-accent); outline-offset: 1px; }
+.photo-card-bar .dropdown .photo-card-tool { font-size: 1.1rem; font-weight: 700; }
+[data-bs-theme="dark"] .photo-card-tool { background: rgba(33, 37, 41, 0.9); color: #f8f9fa; }
+.photo-card-menu { font-size: 0.9rem; }
+.photo-card-menu-quick { display: none; }
+@media (max-width: 575.98px) {
+  /* Handy: nur „⋯" auf der Kachel, Schwärzen/Zuschneiden oben im Menü. */
+  .photo-card-bar > .photo-card-tool { display: none; }
+  .photo-card-menu-quick { display: block; }
+  /* Klein auf der schmalen Kachel; die Tippfläche reicht per ::before größer. */
+  .photo-card-tool { position: relative; width: 1.9rem; height: 1.9rem; }
+  .photo-card-tool::before { content: ''; position: absolute; inset: -.4rem; }
+  .photo-card-bar { right: .2rem; bottom: .2rem; }
+  .photo-card-menu .dropdown-item { padding-top: 0.55rem; padding-bottom: 0.55rem; }
+}
 
 /* Bearbeiten aufgeklappt: Karte über die volle Breite, Leinwand statt Vorschau. */
 .photo-card .redact-stage,
@@ -1123,7 +1141,8 @@ html.has-editor-dialog { overflow: hidden; }
 }
 body.is-embed main { padding-bottom: 0 !important; }
 @media (max-width: 575.98px) {
-  .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  /* Drei Kacheln je Reihe – die Kachel ist nur noch Foto + eine Zeile. */
+  .photo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
   .editor-actions .btn { flex: 1 1 0; min-height: 44px; }
   .editor-actions #save-status { width: 100%; }
 }
@@ -1157,10 +1176,6 @@ body.is-embed main { padding-bottom: 0 !important; }
 }
 
 /* Direkt-Werkzeuge auf der Foto-Karte (Schwärzen/Zuschneiden). */
-.photo-card-quick { display: flex; flex-wrap: wrap; gap: 0.25rem; }
-.photo-card-quick .btn { flex: 1 1 auto; white-space: nowrap; padding-left: 0.35rem; padding-right: 0.35rem; }
-[data-bs-theme="dark"] .photo-card-quick .btn-outline-dark { --bs-btn-color: var(--bs-body-color); --bs-btn-border-color: var(--bs-border-color); }
-.photo-card.is-editing .photo-card-quick { display: none; }
 
 
 /* Tatort-Zelle der Liste: Inline-Feld + Karten-Icon (report-inline.js). */
@@ -2084,15 +2099,10 @@ html { -webkit-tap-highlight-color: transparent; }
 }
 
 /* --- Editor (reports/edit.ejs): Foto-Karten auf dem Handy kompakt ---------
-   Zwei Karten nebeneinander lassen ~150 px je Karte: die Werkzeuge nur als
-   Symbol (Beschriftung .pc-label aus report-form.js), damit sie in eine Reihe
-   passen statt drei Reihen Knöpfe unter jedem Foto. */
+   Drei Kacheln je Reihe, Werkzeuge im „⋯"-Menü (report-form.js buildCard). */
 @media (max-width: 575.98px) {
-  .photo-card .pc-label { display: none; }
-  .photo-card-quick { flex-wrap: nowrap; }
-  .photo-card-quick .btn, .photo-card-actions .btn { min-height: 2.25rem; padding-left: .25rem; padding-right: .25rem; }
+  .photo-card { padding: .25rem; gap: .2rem; }
   .photo-card-img { cursor: pointer; }
-  .photo-card-hints { font-size: .75rem; }
 }
 
 /* --- Detailseite (reports/show.ejs): Angaben als kompakte Liste ---------- */
