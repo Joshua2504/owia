@@ -122,6 +122,14 @@ const embedQ = embed ? '&embed=1' : ''
                    value="<%= r.kennzeichen || '' %>" maxlength="20"
                    placeholder="z. B. F AB 1234" autocomplete="off" spellcheck="false" autocapitalize="characters">
             <div id="alpr-status" class="form-text" role="status" aria-live="polite"></div>
+            <%# Bestätigung gilt für den gespeicherten Stand (routes/reports/editor.ts
+                /save); report-form.js nimmt das Häkchen bei jeder Änderung zurück. %>
+            <input type="hidden" name="kennzeichen_bestaetigt_feld" value="1">
+            <div class="form-check mt-1">
+              <input class="form-check-input" type="checkbox" name="kennzeichen_bestaetigt" value="1" id="kennzeichen-bestaetigt"
+                     <%= locals.kzBestaetigt ? 'checked' : '' %>>
+              <label class="form-check-label small" for="kennzeichen-bestaetigt">Kennzeichen geprüft – stimmt mit dem Foto überein</label>
+            </div>
           </div>
           <div class="col-12 col-md-7">
             <label class="form-label" for="fahrzeug-typ">Fahrzeugtyp</label>

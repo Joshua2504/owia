@@ -487,6 +487,35 @@ test('Frist-Erinnerung: einmal je Entwurf ab 10 Resttagen, nur Fristen in Tagen,
   }
 })
 
+test('Kennzeichen bestätigen: Detailseite nur für den angezeigten Stand, Editor-Häkchen per Autosave', async () => {
+  const id = await report()
+  await pool.execute("UPDATE reports SET status='entwurf', kennzeichen_land='D', kennzeichen_bestaetigt=NULL WHERE id=?", [id])
+  const az = (await query('SELECT aktenzeichen FROM reports WHERE id=?', [id]))[0].aktenzeichen
+  const stand = async () => (await query('SELECT kennzeichen_bestaetigt FROM reports WHERE id=?', [id]))[0].kennzeichen_bestaetigt
+  const app = Fastify()
+  await app.register(cookie)
+  await app.register(formbody)
+  app.addHook('preHandler', async request => { request.session = { userId } as typeof request.session })
+  await app.register(reportsRoutes)
+  try {
+    // Inzwischen anderswo geändert: nichts bestätigen.
+    await app.inject({ method: 'POST', url: `/anzeige/${az}/kennzeichen-bestaetigen`, payload: { stand: 'D|M KK 999' } })
+    assert.equal(await stand(), null)
+    const ok = await app.inject({ method: 'POST', url: `/anzeige/${az}/kennzeichen-bestaetigen`, payload: { stand: 'D|M KK 123' } })
+    assert.equal(ok.statusCode, 302)
+    assert.equal(await stand(), 'D|M KK 123')
+    // Editor-Autosave: Häkchen weg → aufgehoben; neues Kennzeichen + Häkchen → neuer Stand.
+    const patch = (body: Record<string, string>) => app.inject({ method: 'PATCH', url: `/anzeige/${az}`, payload: body })
+    await patch({ kennzeichen: 'M KK 123', kennzeichen_land: 'D', kennzeichen_bestaetigt_feld: '1', kennzeichen_bestaetigt: '' })
+    assert.equal(await stand(), null)
+    await patch({ kennzeichen: 'M KK 124', kennzeichen_land: 'D', kennzeichen_bestaetigt_feld: '1', kennzeichen_bestaetigt: '1' })
+    assert.equal(await stand(), 'D|M KK 124')
+    // Ohne Marker (andere Formulare) bleibt die Bestätigung unberührt.
+    await patch({ kennzeichen: 'M KK 124', kennzeichen_land: 'D' })
+    assert.equal(await stand(), 'D|M KK 124')
+  } finally { await app.close() }
+})
+
 test('Sammelbearbeitung schützt vorhandene Angaben, fremde Nutzer, Status und veraltete Vorschauen', async () => {
   const { previewBulkEdit, applyBulkEdit } = await import('../src/services/bulkEdit')
   const { VERSTOSS_ARTEN } = await import('../src/config/verstoss')

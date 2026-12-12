@@ -1581,6 +1581,9 @@
   const SAVE_FIELDS = [
     'kennzeichen',
     'kennzeichen_land',
+    // Häkchen „geprüft" samt Marker (editor.ts saveKennzeichenBestaetigt).
+    'kennzeichen_bestaetigt',
+    'kennzeichen_bestaetigt_feld',
     'fahrzeug_marke',
     'fahrzeug_typ',
     'fahrzeug_modell',
@@ -1676,6 +1679,14 @@
     const el = form.elements['kennzeichen']
     if (!el) return
     el.addEventListener('input', () => OWIA.upperCaseInput(el))
+    // „Kennzeichen geprüft" gilt nur für den Wert, der geprüft wurde (edit.ejs).
+    const ok = form.elements['kennzeichen_bestaetigt']
+    if (!ok) return
+    const zuruecknehmen = () => { ok.checked = false }
+    el.addEventListener('input', zuruecknehmen)
+    el.addEventListener('change', zuruecknehmen)
+    const land = form.elements['kennzeichen_land']
+    if (land && typeof land.addEventListener === 'function') land.addEventListener('change', zuruecknehmen)
   }
 
   // „Wer wurde wie behindert?" nur einblenden, wenn „Ja" gewählt ist.

@@ -5,6 +5,8 @@ const isVersendet = report.status === 'versendet'
 const isEntwurf = report.status === 'entwurf'
 const images = locals.images || []
 const complete = locals.complete
+// Kennzeichen noch nicht bestätigt (routes/reports/submit.ts) – Karte oben, Einreichen gesperrt.
+const _kzOffen = !!report.kennzeichen && !locals.kzBestaetigt
 // Städte mit amtlichem Formular -> PDF; ohne Formular (z.B. Bad Soden-Salmünster)
 // -> rohe E-Mail mit Fotos/Karte im Anhang (kein PDF). Portal-Städte (Frankfurt,
 // Wiesbaden, Mainz) -> Online-Formular der Stadt, ebenfalls kein PDF.
@@ -101,6 +103,32 @@ const versandLabel = {
       </div>
     </div>
 
+    <%# Kennzeichen bestätigen (Pflicht vor dem Einreichen, submit.ts) – auch
+        hier, nicht nur im Foto-Dialog: am Handy landet man meist auf dieser Seite. %>
+    <% if (isEntwurf && _kzOffen) { const _kzFoto = locals.kzFoto %>
+      <div class="card shadow-sm mb-4 border-warning" id="kennzeichen-pruefen">
+        <div class="card-body">
+          <h6 class="mb-2">Kennzeichen prüfen</h6>
+          <p class="small text-muted mb-2">Stimmt das Kennzeichen mit dem Foto überein? Erst nach deiner Bestätigung kann die Anzeige eingereicht werden.</p>
+          <div class="d-flex align-items-center gap-3 flex-wrap mb-3">
+            <%- h.plate(report.kennzeichen, report.kennzeichen_land) %>
+            <% if (_kzFoto) { %>
+              <img src="/anzeige/<%= report.aktenzeichen %>/image/<%= _kzFoto.id %>/plate.jpg?v=<%= _kzFoto.v %>"
+                   alt="Kennzeichen auf dem Foto" class="rounded border" style="max-height:3.5rem;max-width:100%"
+                   data-full-src="/anzeige/<%= report.aktenzeichen %>/image/<%= _kzFoto.id %>?v=<%= _kzFoto.v %>">
+            <% } %>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <form method="post" action="/anzeige/<%= report.aktenzeichen %>/kennzeichen-bestaetigen">
+              <input type="hidden" name="stand" value="<%= (report.kennzeichen_land || 'D') + '|' + report.kennzeichen %>">
+              <button type="submit" class="btn btn-success">✓ Kennzeichen stimmt</button>
+            </form>
+            <a href="/anzeige/<%= report.aktenzeichen %>/bearbeiten" class="btn btn-outline-secondary">✎ Korrigieren</a>
+          </div>
+        </div>
+      </div>
+    <% } %>
+
     <% if (images.length > 0) { %>
       <div class="card shadow-sm mb-4">
         <div class="card-header">Beweisfotos (<%= images.length %>)</div>
@@ -182,10 +210,18 @@ const versandLabel = {
         </div>
       <% } %>
       <% if (locals.verjaehrt) { %>
+        <%# Text je Stadt: Verjährung (3 Monate) oder kürzere Annahmefrist
+            (Frankfurt 30 Tage, services/verjaehrung.ts). %>
+        <% const _vjShow = verjaehrung(report) %>
         <div class="alert alert-danger">
-          ⌛ <strong>Verjährt:</strong> Die Tat liegt mehr als drei Monate zurück
-          (§ 26 Abs. 3 StVG). Das Ordnungsamt kann sie nicht mehr ahnden – die
-          Anzeige kann daher nicht mehr eingereicht werden.
+          <% if (_vjShow.annahme) { %>
+            ⌛ <strong>Frist abgelaufen:</strong> <%= _vjShow.text %>
+            Die Anzeige kann daher nicht mehr eingereicht werden.
+          <% } else { %>
+            ⌛ <strong>Verjährt:</strong> Die Tat liegt mehr als drei Monate zurück
+            (§ 26 Abs. 3 StVG). Das Ordnungsamt kann sie nicht mehr ahnden – die
+            Anzeige kann daher nicht mehr eingereicht werden.
+          <% } %>
         </div>
       <% } %>
       <% if (!complete) { %>
@@ -219,13 +255,13 @@ const versandLabel = {
           </div>
           <form method="post" action="/anzeige/<%= report.aktenzeichen %>/submit" class="submit-actions"
                 data-confirm="Anzeige jetzt zur Prüfung einreichen?&#10;&#10;Mit dem Einreichen bestätigst du die Richtigkeit deiner Angaben – wissentlich falsche Anzeigen sind strafbar (§ 164 StGB).">
-            <button type="submit" class="btn btn-success" <%= complete && locals.profileComplete && !locals.verjaehrt ? '' : 'disabled' %>>
+            <button type="submit" class="btn btn-success" <%= complete && locals.profileComplete && !locals.verjaehrt && !_kzOffen ? '' : 'disabled' %>>
               ✓ Einreichen
             </button>
             <% if (isAdmin) { %>
               <button type="submit" class="btn btn-primary ms-1" formaction="/anzeige/<%= report.aktenzeichen %>/submit?sofort=1"
                       title="Prüfung direkt bestätigen und ans Ordnungsamt senden"
-                      <%= complete && locals.profileComplete && !locals.verjaehrt ? '' : 'disabled' %>>
+                      <%= complete && locals.profileComplete && !locals.verjaehrt && !_kzOffen ? '' : 'disabled' %>>
                 Einreichen &amp; versenden
               </button>
             <% } %>

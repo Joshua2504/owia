@@ -18,11 +18,13 @@ import { reverseGeocode } from '../../services/geocode'
 import { VERSTOSS_ARTEN } from '../../config/verstoss'
 import { FAHRZEUG_TYPEN, FAHRZEUG_MARKEN, FAHRZEUG_FARBEN, markeNormalisieren, DEFAULT_FAHRZEUG_TYP, KENNZEICHEN_LAENDER } from '../../config/fahrzeug'
 import { imageVersion } from '../../services/images'
-import { createDraft, isEditableDraft, trashDrafts } from '../../services/drafts'
+import { createDraft, isEditableDraft, trashDrafts, reportDir } from '../../services/drafts'
+import { plateCropName } from '../../services/plateAnalysis'
 import { replyAttachmentPath, sendReplyAttachment } from '../../services/mailInbox'
 import { MailService } from '../../services/mail'
 import { verstossGesperrt } from '../../services/portale'
 import { verstossVorschlaege } from '../../services/verstossVorschlag'
+import { kennzeichenBestaetigt } from './submit'
 import { loadReportByAktenzeichen, loadQueueContext, FORMULAR_HILFEN, VERSTOSS_SPERREN, strukturFelder, persistFields, normalizePlate, isComplete, mostUsedVerstoesse, isProfileComplete, enqueuePdf, istDatum, istUhrzeit, stripImage } from './shared'
 import { viewHelpers } from '../../views/helpers'
 import { loadUser } from '../../services/users'
@@ -32,6 +34,20 @@ import { cleanText, positiveInt } from '../../utils/format'
  *  cachebare Bild-URLs (imageVersion). */
 function withVersion(rows: mysql.RowDataPacket[]) {
   return rows.map((i) => ({ ...(i as Record<string, unknown>), id: Number(i.id), v: imageVersion(i.filename) }))
+}
+
+/** Häkchen „Kennzeichen geprüft" des Editors (edit.ejs; Autosave-PATCH und
+ *  /save): gilt für den eben gespeicherten Stand – wie im Foto-Dialog
+ *  (PATCH /felder). Der Marker kennzeichen_bestaetigt_feld unterscheidet
+ *  „abgewählt" von Formularen ohne das Feld. Nach persistFields aufrufen. */
+async function saveKennzeichenBestaetigt(reportId: number, body: Record<string, string>): Promise<void> {
+  if (body.kennzeichen_bestaetigt_feld !== '1') return
+  await pool.execute(
+    body.kennzeichen_bestaetigt === '1'
+      ? "UPDATE reports SET kennzeichen_bestaetigt=IF(kennzeichen IS NULL OR kennzeichen='', NULL, CONCAT(COALESCE(kennzeichen_land,'D'),'|',kennzeichen)) WHERE id=? AND status='entwurf' AND versand_status IS NULL"
+      : "UPDATE reports SET kennzeichen_bestaetigt=NULL WHERE id=? AND status='entwurf' AND versand_status IS NULL",
+    [reportId]
+  )
 }
 
 export default async function editorRoutes(app: FastifyInstance) {
@@ -127,6 +143,7 @@ export default async function editorRoutes(app: FastifyInstance) {
       defaultFahrzeugTyp: DEFAULT_FAHRZEUG_TYP,
       report,
       images,
+      kzBestaetigt: kennzeichenBestaetigt(report),
       city: getCity(report.city),
       // Empfänger-Adressen (aus districts.csv) an die Optionen/den Hinweis hängen.
       cities: unlockedCities().map((c) => ({ ...c, email: cityEmail(c) || '' })),
@@ -145,7 +162,9 @@ export default async function editorRoutes(app: FastifyInstance) {
     if (!report) return reply.status(404).send({ error: 'not found' })
     if (report.status !== 'entwurf') return reply.status(409).send({ error: 'not a draft' })
 
-    await persistFields(report.id, userId, (request.body || {}) as Record<string, string>)
+    const body = (request.body || {}) as Record<string, string>
+    await persistFields(report.id, userId, body)
+    await saveKennzeichenBestaetigt(report.id, body)
     return reply.send({ ok: true })
   })
 
@@ -366,6 +385,7 @@ export default async function editorRoutes(app: FastifyInstance) {
 
     const body = (request.body || {}) as Record<string, string>
     await persistFields(report.id, userId, body)
+    await saveKennzeichenBestaetigt(report.id, body)
     // PDF im Hintergrund – gebraucht wird es erst bei Vorschau/Freigabe, und die
     // erzeugen es ohnehin neu.
     await enqueuePdf(report.id, userId)
@@ -490,6 +510,25 @@ export default async function editorRoutes(app: FastifyInstance) {
   // Detail / Versand
   // ---------------------------------------------------------------------------
 
+  // Kennzeichen bestätigen von der Detailseite (show.ejs) – am Handy der
+  // naheliegende Weg; sonst ginge es nur im Foto-Dialog. `stand` = der
+  // angezeigte Wert (Land|Kennzeichen): wurde er inzwischen woanders geändert,
+  // wird nichts bestätigt, was der Nutzer nicht gesehen hat.
+  app.post('/anzeige/:az/kennzeichen-bestaetigen', { preHandler: requireAuth }, async (request, reply) => {
+    const { az } = request.params as { az: string }
+    const userId = request.session.userId as number
+    const stand = String((request.body as { stand?: string })?.stand || '')
+    const [res] = await pool.execute<mysql.ResultSetHeader>(
+      `UPDATE reports SET kennzeichen_bestaetigt=CONCAT(COALESCE(kennzeichen_land,'D'),'|',kennzeichen)
+        WHERE aktenzeichen=? AND user_id=? AND status='entwurf' AND versand_status IS NULL
+          AND kennzeichen IS NOT NULL AND kennzeichen<>'' AND CONCAT(COALESCE(kennzeichen_land,'D'),'|',kennzeichen)=?`,
+      [az, userId, stand]
+    )
+    return res.affectedRows
+      ? flashRedirect(reply, 'success', 'Kennzeichen bestätigt.', `/anzeige/${az}`)
+      : flashRedirect(reply, 'error', 'Das Kennzeichen wurde inzwischen geändert – bitte erneut prüfen.', `/anzeige/${az}`)
+  })
+
   app.get('/anzeige/:az', { preHandler: requireAuth }, async (request, reply) => {
     const { az } = request.params as { az: string }
     const userId = request.session.userId as number
@@ -497,7 +536,7 @@ export default async function editorRoutes(app: FastifyInstance) {
     if (!report) return reply.status(404).send('Anzeige nicht gefunden.')
 
     const [imageRows] = await pool.execute<mysql.RowDataPacket[]>(
-      'SELECT id, filename, original_filename FROM report_images WHERE report_id = ? ORDER BY sort_order, id',
+      'SELECT id, filename, original_filename, detected_plate FROM report_images WHERE report_id = ? ORDER BY sort_order, id',
       [report.id]
     )
     const images = withVersion(imageRows)
@@ -571,6 +610,19 @@ export default async function editorRoutes(app: FastifyInstance) {
       attachmentsByReply,
       portalBeleg,
       complete: isComplete(report),
+      kzBestaetigt: kennzeichenBestaetigt(report),
+      // Kennzeichen-Ausschnitt zum Abgleich: Foto, auf dem genau dieses
+      // Kennzeichen erkannt wurde, sonst das erste mit irgendeiner Erkennung.
+      kzFoto: await (async () => {
+        const norm = (v: unknown) => String(v || '').replace(/[^A-Z0-9]/gi, '').toUpperCase()
+        const plate = (i: (typeof images)[number]) => (i as { detected_plate?: string }).detected_plate
+        const mit = images.filter((i) => plate(i))
+        const foto = mit.find((i) => norm(plate(i)) === norm(report.kennzeichen)) || mit[0]
+        if (!foto) return null
+        // Nur wenn der Ausschnitt wirklich da ist (fehlt z. B. nach Bearbeitung).
+        const datei = path.join(reportDir(userId, report.id), plateCropName(String((foto as { filename?: string }).filename)))
+        return (await fs.access(datei).then(() => true, () => false)) ? foto : null
+      })(),
       verjaehrt: isVerjaehrt(report),
       profileComplete: await isProfileComplete(userId),
       mailFrom: process.env.MAIL_FROM || null,
