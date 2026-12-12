@@ -35,6 +35,7 @@ import { setze, satzFonts } from '../src/services/stickerSatz'
 import mobileAppRoutes from '../src/routes/mobileApp'
 import { appPlatform, isReviewAccount, reviewCodeMatches } from '../src/config/mobileApp'
 import { submitDraft } from '../src/routes/reports/submit'
+import { reportDir } from '../src/services/drafts'
 
 // Harte Schranke: Diese Suite darf niemals auf einer vorhandenen DB laufen.
 if (process.env.OWIA_TEST_ONLY !== '1' || process.env.DB_NAME !== 'owia_test' || process.env.DB_HOST !== 'db') {
@@ -385,6 +386,7 @@ test('Adminansicht bietet bei unklarem Versand keinen Wiederholungsbutton an', a
   for (const state of [null, 'vorbereitung', 'versand', 'angenommen']) {
     const html = await ejs.renderFile('src/views/admin/anzeigen.ejs', {
       pending: [{ id: 1, aktenzeichen: 'OWiA-123456', versand_status: state }], recent: [], unmatched: [], verjaehrung, h: viewHelpers,
+      imagesByReport: {}, versandInfo: () => ({ stadt: 'X', ordnungsamt: 'Y', weg: 'Z' }),
     })
     if (state === 'versand' || state === 'vorbereitung') {
       assert.ok(!html.includes('action="/admin/anzeigen/1/approve"'))
@@ -393,6 +395,52 @@ test('Adminansicht bietet bei unklarem Versand keinen Wiederholungsbutton an', a
       assert.ok(html.includes('action="/admin/anzeigen/1/approve"'))
       if (state === 'angenommen') assert.ok(html.includes('Abschluss speichern (ohne erneuten Versand)'))
     }
+  }
+})
+
+test('Admin-Prüfung zeigt Fotos und alle Angaben auch ohne PDF, Bildrouten nur für Admins', async () => {
+  const id = await report()
+  // Portal-Stadt: kein PDF – früher waren die Fotos dann in der Prüfung unsichtbar.
+  await pool.execute(
+    "UPDATE reports SET city='frankfurt', fahrzeug_typ='PKW', fahrzeug_marke='Testmarke', fahrzeug_modell='Testmodell', fahrzeug_farbe='Lila', verstoss_variante='Testvariante' WHERE id=?",
+    [id]
+  )
+  const dir = reportDir(userId, id)
+  await fs.mkdir(dir, { recursive: true })
+  const bytes = Buffer.from('nicht-wirklich-ein-jpeg')
+  await fs.writeFile(path.join(dir, 'bild-admintest.jpg'), bytes)
+  const [img] = await pool.execute<mysql.ResultSetHeader>(
+    "INSERT INTO report_images(report_id, filename, mimetype, original_filename, original_mimetype, sort_order) VALUES (?, 'bild-admintest.jpg', 'image/jpeg', 'bild-admintest.jpg', 'image/jpeg', 0)",
+    [id]
+  )
+  let email = 'admin@example.invalid'
+  const app = Fastify()
+  await app.register(cookie)
+  await app.register(formbody)
+  await app.register(view, { engine: { ejs }, root: path.join(process.cwd(), 'src', 'views'), layout: '/layout.ejs', defaultContext: { isAdmin: false, h: viewHelpers, verjaehrung } })
+  app.addHook('preHandler', async request => {
+    request.session = { userId, userEmail: email } as typeof request.session
+  })
+  await app.register(adminRoutes)
+  try {
+    const bildUrl = `/admin/anzeigen/${id}/bild/${img.insertId}`
+    for (const url of ['/admin/anzeigen', `/admin/anzeigen/${id}`]) {
+      const html = (await app.inject({ method: 'GET', url })).body
+      for (const text of ['Testmarke', 'Testmodell', 'Lila', 'PKW', 'Testvariante', `${bildUrl}/thumb.jpg`, `data-full-src="${bildUrl}`]) {
+        assert.ok(html.includes(text), `${url}: ${text} fehlt`)
+      }
+    }
+    const bild = await app.inject({ method: 'GET', url: bildUrl })
+    assert.equal(bild.statusCode, 200)
+    assert.deepEqual(bild.rawPayload, bytes)
+    // Bild-ID muss zur Anzeige gehören.
+    assert.equal((await app.inject({ method: 'GET', url: `/admin/anzeigen/${id + 1000}/bild/${img.insertId}` })).statusCode, 404)
+    email = 'nutzer@example.invalid'
+    assert.equal((await app.inject({ method: 'GET', url: bildUrl })).statusCode, 403)
+    assert.equal((await app.inject({ method: 'GET', url: `/admin/anzeigen/${id}` })).statusCode, 403)
+  } finally {
+    await app.close()
+    await fs.rm(dir, { recursive: true, force: true })
   }
 })
 

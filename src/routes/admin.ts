@@ -5,20 +5,26 @@ import { isVerjaehrt } from '../services/verjaehrung'
 import { FastifyBaseLogger, FastifyInstance } from 'fastify'
 import mysql from 'mysql2/promise'
 import fs from 'fs/promises'
+import path from 'path'
 import { pool } from '../db/connection'
 import { requireAdmin, viewData, setFlash, flashRedirect } from '../middleware/auth'
 import { MailService } from '../services/mail'
 import { dispatchReport, ReportPreparationError, freigabeErteilen, wartendeVersandJobsLoeschen } from '../services/reportDispatch'
 import { replyAttachmentPath, repliesDir, sendReplyAttachment } from '../services/mailInbox'
 import { resolveSendCity } from '../services/districts'
-import { regeneratePdf, isProfileComplete } from './reports'
+import { regeneratePdf, isProfileComplete, kennzeichenBestaetigt } from './reports'
 import { deleteUser, UserDeleteError } from '../services/userDelete'
 import { isAdminEmail } from '../config/admin'
 import { enqueueJob, registerJob, recentJobs } from '../services/jobs'
 import { usesPortal, enqueuePortalStart } from '../services/portalDispatch'
 import { appUrl } from '../config/app'
 import { loadUser } from '../services/users'
-import { pdfPath } from '../services/drafts'
+import { pdfPath, reportDir } from '../services/drafts'
+import { getCity, hasPdfForm } from '../config/cities'
+import { imageVersion } from '../services/images'
+import { loadThumbnail } from '../services/intakeImageProcessing'
+import { photoRoleMap } from '../services/portalFfm'
+import { portalFuer } from '../services/portale'
 
 /** Eingereichte/versendete Anzeige inkl. Nutzer laden (Admin-Sicht, nutzerübergreifend). */
 async function loadReportWithUser(
@@ -122,20 +128,85 @@ registerJob('mail.newsletter', async ({ email, subject, text, unsubscribeUrl }) 
   await MailService.sendNewsletterAnnouncement(email, subject, text, unsubscribeUrl)
 })
 
+// Spalten für die Admin-Detailansicht (partials/admin-anzeige.ejs): die ganze
+// Anzeige plus alle Angaben des Erstatters – geprüft wird, was tatsächlich ans
+// Amt geht. Nutzerspalten einzeln (users.id/created_at würden r.* überschreiben).
+const ADMIN_REPORT_SELECT = `
+  SELECT r.*,
+         DATE_FORMAT(r.eingereicht_at, '%d.%m.%Y %H:%i') AS eingereicht_fmt,
+         DATE_FORMAT(r.created_at, '%d.%m.%Y %H:%i') AS angelegt_fmt,
+         u.email AS user_email, u.anrede, u.vorname, u.nachname, u.strasse, u.hausnummer,
+         u.plz, u.ort, u.telefon, u.anonymized_at
+    FROM reports r
+    JOIN users u ON u.id = r.user_id`
+
+/** Fotos mehrerer Anzeigen für die Admin-Ansicht, je Anzeige in Versandreihenfolge.
+ *  Rolle (Übersicht/Fahrzeug) wie beim Portal-Upload (services/portalFfm.ts). */
+async function loadAdminImages(reports: mysql.RowDataPacket[]): Promise<Record<number, Record<string, unknown>[]>> {
+  const out: Record<number, Record<string, unknown>[]> = {}
+  if (!reports.length) return out
+  const ids = reports.map((r) => Number(r.id))
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+    `SELECT id, report_id, filename, original_filename, detected_plate, plate_confidence,
+            gps_lat, gps_lon, auto_geschwaerzt, dritte_ok, geprueft_at, kennzeichen_keins,
+            DATE_FORMAT(captured_at, '%d.%m.%Y %H:%i:%s') AS captured_fmt
+       FROM report_images WHERE report_id IN (${ids.map(() => '?').join(',')})
+      ORDER BY report_id, sort_order, id`,
+    ids
+  )
+  const byReport: Record<number, mysql.RowDataPacket[]> = {}
+  for (const i of rows) (byReport[i.report_id] ??= []).push(i)
+  for (const r of reports) {
+    r.kz_bestaetigt = kennzeichenBestaetigt(r)
+    const imgs = byReport[r.id] || []
+    const rollen = portalFuer(r.city) ? photoRoleMap(imgs) : null
+    out[r.id] = imgs.map((i) => ({
+      id: Number(i.id),
+      v: imageVersion(i.filename),
+      captured: i.captured_fmt || null,
+      gps: i.gps_lat !== null && i.gps_lon !== null ? { lat: Number(i.gps_lat), lon: Number(i.gps_lon) } : null,
+      detected: i.detected_plate || null,
+      confidence: i.plate_confidence !== null ? Number(i.plate_confidence) : null,
+      bearbeitet: !!i.original_filename && i.filename !== i.original_filename,
+      autoGeschwaerzt: !!i.auto_geschwaerzt,
+      geprueft: i.geprueft_at !== null,
+      keinKennzeichen: !!i.kennzeichen_keins,
+      rolle: rollen ? (rollen.get(i) ?? 'keine') : null,
+    }))
+  }
+  return out
+}
+
+/** Empfänger/Versandweg für die Detailansicht. */
+function versandInfo(r: mysql.RowDataPacket): { stadt: string; ordnungsamt: string; weg: string } {
+  const city = getCity(r.city)
+  const adapter = portalFuer(r.city)
+  return {
+    stadt: city.name,
+    ordnungsamt: city.ordnungsamt,
+    weg: adapter ? 'Online-Portal der Stadt (/versand)' : hasPdfForm(city) ? 'E-Mail mit PDF-Formular' : 'E-Mail mit Fotos und Karte (ohne Formular)',
+  }
+}
+
+/** Bild einer beliebigen Anzeige (Admin) samt Verzeichnis laden. */
+async function loadAdminImage(reportId: string, imageId: string) {
+  const [rows] = await pool.execute<mysql.RowDataPacket[]>(
+    `SELECT ri.filename, ri.mimetype, ri.original_filename, ri.original_mimetype, r.id AS report_id, r.user_id
+       FROM report_images ri JOIN reports r ON r.id = ri.report_id
+      WHERE ri.id = ? AND r.id = ?`,
+    [imageId, reportId]
+  )
+  return rows[0]
+}
+
 export default async function adminRoutes(app: FastifyInstance) {
   app.get('/admin/anzeigen', { preHandler: requireAdmin }, async (request, reply) => {
     const [pending] = await pool.execute<mysql.RowDataPacket[]>(
-      `SELECT r.id, r.aktenzeichen, r.versand_status, r.city, r.pdf_filename, r.kennzeichen, r.kennzeichen_land, r.tattag, r.tattag_bis,
-              r.tatzeit_von, r.tatzeit_bis, r.tatort, r.verstoss_art, r.beschreibung,
-              r.behinderung, r.behinderung_text, r.fahrzeug_verlassen,
-              DATE_FORMAT(r.eingereicht_at, '%d.%m.%Y %H:%i') AS eingereicht_fmt,
-              u.email AS user_email, u.vorname, u.nachname, u.strasse, u.hausnummer, u.plz, u.ort,
-              (SELECT COUNT(*) FROM report_images ri WHERE ri.report_id = r.id) AS image_count
-         FROM reports r
-         JOIN users u ON u.id = r.user_id
+      `${ADMIN_REPORT_SELECT}
         WHERE r.status = 'eingereicht'
         ORDER BY r.eingereicht_at, r.id`
     )
+    const imagesByReport = await loadAdminImages(pending)
     const [recent] = await pool.execute<mysql.RowDataPacket[]>(
       `SELECT r.id, r.aktenzeichen, r.kennzeichen, r.tatort, r.city, r.versand_art, r.pdf_filename, u.email AS user_email
          FROM reports r
@@ -163,6 +234,8 @@ export default async function adminRoutes(app: FastifyInstance) {
     return reply.view('/admin/anzeigen.ejs', viewData(request, {
       title: 'Prüfung',
       pending,
+      imagesByReport,
+      versandInfo,
       versandJobs,
       recent,
       unmatched,
@@ -251,6 +324,56 @@ export default async function adminRoutes(app: FastifyInstance) {
       return sendReplyAttachment(reply, att as { filename: string }, buffer, false)
     } catch {
       return reply.status(404).send('Anhang-Datei nicht gefunden.')
+    }
+  })
+
+  // Einzelansicht einer beliebigen Anzeige (jeder Status) mit allen Angaben,
+  // Fotos und Karte – Sprungziel aus „Zuletzt verschickt“ und der Nutzerseite.
+  app.get('/admin/anzeigen/:id', { preHandler: requireAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    if (!/^\d+$/.test(id)) return reply.status(404).send('Anzeige nicht gefunden.')
+    const [rows] = await pool.execute<mysql.RowDataPacket[]>(`${ADMIN_REPORT_SELECT} WHERE r.id = ?`, [id])
+    const report = rows[0]
+    if (!report) return reply.status(404).send('Anzeige nicht gefunden.')
+    const imagesByReport = await loadAdminImages(rows)
+    return reply.view('/admin/anzeige.ejs', viewData(request, {
+      title: `Anzeige ${report.aktenzeichen}`,
+      r: report,
+      images: imagesByReport[report.id] || [],
+      versand: versandInfo(report),
+    }))
+  })
+
+  // Fotos einer beliebigen Anzeige (Admin-Prüfung). Die Nutzer-Routen unter
+  // /anzeige/:az/image/… prüfen den Besitzer – der Admin braucht eigene.
+  // Ausgeliefert wird die Fassung, die ans Amt geht (inkl. Schwärzung);
+  // ?original=1 lädt das unbearbeitete Original herunter.
+  app.get('/admin/anzeigen/:id/bild/:imageId', { preHandler: requireAdmin }, async (request, reply) => {
+    const { id, imageId } = request.params as { id: string; imageId: string }
+    const wantOriginal = (request.query as { original?: string }).original === '1'
+    const image = await loadAdminImage(id, imageId)
+    if (!image) return reply.status(404).send('Bild nicht gefunden.')
+    const filename = wantOriginal && image.original_filename ? image.original_filename : image.filename
+    const mimetype = wantOriginal && image.original_filename ? image.original_mimetype : image.mimetype
+    try {
+      const buffer = await fs.readFile(path.join(reportDir(image.user_id, image.report_id), filename))
+      reply.header('Content-Type', mimetype || 'application/octet-stream').header('Cache-Control', 'private, max-age=3600')
+      if (wantOriginal) reply.header('Content-Disposition', `attachment; filename="${filename}"`)
+      return reply.send(buffer)
+    } catch {
+      return reply.status(404).send('Bilddatei nicht gefunden.')
+    }
+  })
+
+  app.get('/admin/anzeigen/:id/bild/:imageId/thumb.jpg', { preHandler: requireAdmin }, async (request, reply) => {
+    const { id, imageId } = request.params as { id: string; imageId: string }
+    const image = await loadAdminImage(id, imageId)
+    if (!image) return reply.status(404).send('Bild nicht gefunden.')
+    try {
+      const { buffer, type } = await loadThumbnail(reportDir(image.user_id, image.report_id), image.filename, image.mimetype)
+      return reply.header('Content-Type', type).header('Cache-Control', 'private, max-age=3600').send(buffer)
+    } catch {
+      return reply.status(404).send('Bilddatei nicht gefunden.')
     }
   })
 

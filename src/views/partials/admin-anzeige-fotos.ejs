@@ -1,0 +1,44 @@
+<%# Beweisfotos + Karte einer Anzeige für die Admin-Prüfung. images =
+    loadAdminImages(…)[r.id] (routes/admin.ts). Bilder kommen über die
+    Admin-Routen /admin/anzeigen/:id/bild/… (die Nutzer-Routen prüfen den
+    Besitzer). Klick = Vorschau/Lupe/Vollbild (image-preview.js), Karte:
+    admin-anzeige-map.js. Die Views binden beide Skripte ein. %>
+<%
+const rollenLabel = { uebersicht: 'Übersicht', fahrzeug: 'Fahrzeug', beide: 'Übersicht + Fahrzeug', keine: 'wird nicht hochgeladen' }
+const mapPunkte = images.filter((i) => i.gps).map((i, n) => ({ lat: i.gps.lat, lon: i.gps.lon, nr: images.indexOf(i) + 1 }))
+%>
+<h6 class="mb-2">Beweisfotos (<%= images.length %>)</h6>
+<% if (!images.length) { %>
+  <div class="alert alert-danger small">Keine Fotos vorhanden.</div>
+<% } else { %>
+  <div class="row g-2 mb-3">
+    <% images.forEach((img, n) => { const base = `/admin/anzeigen/${r.id}/bild/${img.id}` %>
+      <div class="col-6 col-md-4">
+        <img src="<%= base %>/thumb.jpg?v=<%= img.v %>" class="img-fluid rounded border w-100"
+             alt="Beweisfoto <%= n + 1 %>" loading="lazy" decoding="async"
+             style="cursor:zoom-in;aspect-ratio:4/3;object-fit:cover"
+             data-full-src="<%= base %>?v=<%= img.v %>" title="Klick: groß anzeigen">
+        <div class="small text-muted mt-1 lh-sm">
+          <strong>#<%= n + 1 %></strong>
+          <% if (img.rolle) { %> · <span class="<%= img.rolle === 'keine' ? 'text-warning' : '' %>"><%= rollenLabel[img.rolle] %></span><% } %>
+          <br><%= img.captured || 'keine Aufnahmezeit' %>
+          <br><%= img.gps ? `GPS ${img.gps.lat.toFixed(5)}, ${img.gps.lon.toFixed(5)}` : 'kein GPS' %>
+          <% if (img.detected) { %><br>erkannt: <code><%= img.detected %></code><% if (img.confidence !== null) { %> (<%= Math.round(img.confidence * 100) %> %)<% } %><% } %>
+          <% if (img.keinKennzeichen) { %><br>kein Kennzeichen sichtbar (bestätigt)<% } %>
+          <div class="d-flex flex-wrap gap-1 mt-1">
+            <% if (img.autoGeschwaerzt) { %><span class="badge text-bg-dark">auto-geschwärzt</span><% } %>
+            <% if (img.bearbeitet) { %><span class="badge text-bg-secondary">bearbeitet</span><% } %>
+            <% if (!img.geprueft) { %><span class="badge text-bg-warning">nicht geprüft</span><% } %>
+          </div>
+          <% if (img.bearbeitet) { %><a href="<%= base %>?original=1" class="small">Original ⬇</a><% } %>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+<% } %>
+<% if (r.tatort_lat !== null || mapPunkte.length) { %>
+  <div class="admin-map border rounded mb-2" style="height:260px"
+       data-lat="<%= r.tatort_lat ?? '' %>" data-lon="<%= r.tatort_lon ?? '' %>"
+       data-punkte="<%= JSON.stringify(mapPunkte) %>"></div>
+  <div class="small text-muted mb-2">Pin = Tatort, Kreise = Aufnahmeorte der Fotos (Nummer).</div>
+<% } %>

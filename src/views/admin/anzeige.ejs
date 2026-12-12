@@ -1,0 +1,33 @@
+<%# Einzelansicht einer Anzeige für Admins (GET /admin/anzeigen/:id, jeder Status).
+    Freigeben/Ablehnen bleibt in der Prüfliste – hier nur ansehen. %>
+<div class="page-head">
+  <h2>Anzeige <code><%= r.aktenzeichen %></code> <%- h.statusBadge(r.status) %></h2>
+  <div class="page-head-actions">
+    <% if (r.status === 'eingereicht') { %>
+      <a href="/admin/anzeigen#a-<%= r.id %>" class="btn btn-primary btn-sm">Zur Prüfung (freigeben/ablehnen)</a>
+    <% } %>
+    <% if (r.pdf_filename) { %>
+      <a class="btn btn-outline-secondary btn-sm" href="/admin/anzeigen/<%= r.id %>/pdf" target="_blank" rel="noopener">PDF ↗</a>
+    <% } %>
+    <a href="/admin/anzeigen" class="btn btn-outline-secondary btn-sm">← Prüfung</a>
+  </div>
+</div>
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <%- include('../partials/admin-anzeige-details', { r, versand }) %>
+      </div>
+      <div class="col-lg-7">
+        <%- include('../partials/admin-anzeige-fotos', { r, images }) %>
+      </div>
+    </div>
+    <% if (r.pdf_filename) { %>
+      <iframe src="/admin/anzeigen/<%= r.id %>/pdf" class="w-100 border rounded mt-3"
+              style="height:min(80vh, 900px)" title="PDF <%= r.aktenzeichen %>" loading="lazy"></iframe>
+    <% } %>
+  </div>
+</div>
+<script src="/public/js/image-preview.js"></script>
+<script src="/public/js/map-common.js"></script>
+<script src="/public/js/admin-anzeige-map.js"></script>

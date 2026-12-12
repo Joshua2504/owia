@@ -33,40 +33,7 @@
     <div class="card-body">
       <div class="row g-3">
         <div class="col-lg-5">
-          <dl class="row small mb-3">
-            <dt class="col-sm-4">Tattag / Zeit</dt>
-            <dd class="col-sm-8">
-              <%= h.tattage(r) %><% if (r.tatzeit_von) { %>, <%= h.uhrzeit(r) %> Uhr<% } %>
-              <% if (verjaehrung(r).verjaehrt) { %><span class="badge text-bg-danger ms-1">⌛ Verjährt</span><% } %>
-            </dd>
-            <dt class="col-sm-4">Tatort</dt>
-            <dd class="col-sm-8"><%= r.tatort %></dd>
-            <dt class="col-sm-4">Verstoß</dt>
-            <dd class="col-sm-8">
-              <%= r.verstoss_art %>
-              <% if (r.fahrzeug_verlassen === 1) { %><br><span class="text-muted">Fahrzeug war verlassen</span><% } %>
-            </dd>
-            <% if (r.beschreibung) { %>
-              <dt class="col-sm-4">Beschreibung</dt>
-              <dd class="col-sm-8"><%= r.beschreibung %></dd>
-            <% } %>
-            <dt class="col-sm-4">Behinderung</dt>
-            <dd class="col-sm-8">
-              <%= r.behinderung === 1 ? 'Ja' : 'Nein' %>
-              <% if (r.behinderung === 1 && r.behinderung_text) { %> – <%= r.behinderung_text %><% } %>
-            </dd>
-            <dt class="col-sm-4">Fotos</dt>
-            <dd class="col-sm-8"><%= r.image_count %></dd>
-            <dt class="col-sm-4">Anzeigenerstatter</dt>
-            <dd class="col-sm-8">
-              <% const profil = [[r.vorname, r.nachname].filter(Boolean).join(' '), [r.strasse, r.hausnummer].filter(Boolean).join(' '), [r.plz, r.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ') %>
-              <% if (profil && r.vorname && r.nachname && r.strasse && r.hausnummer && r.plz && r.ort) { %>
-                <%= profil %>
-              <% } else { %>
-                <span class="text-danger">⚠️ Profil unvollständig<%= profil ? ': ' + profil : '' %></span>
-              <% } %>
-            </dd>
-          </dl>
+          <%- include('../partials/admin-anzeige-details', { r, versand: versandInfo(r) }) %>
 
           <% const vj = typeof versandJobs !== 'undefined' ? versandJobs[r.id] : undefined %>
           <% if (vj && (vj.status === 'queued' || vj.status === 'running')) { %>
@@ -110,19 +77,29 @@
           <% } %>
         </div>
         <div class="col-lg-7">
-          <% if (r.pdf_filename) { %>
-          <!-- Das PDF enthält alle Angaben, Kartenseite und Beweisfotos. -->
-          <iframe src="/admin/anzeigen/<%= r.id %>/pdf" class="w-100 border rounded"
-                  style="height:min(70vh, 640px)" title="PDF <%= r.aktenzeichen %>" loading="lazy"></iframe>
-          <% } else { %>
-          <!-- Portal-Städte: kein PDF, die Anzeige wird auf /versand ins Online-Formular übertragen. -->
-          <div class="alert alert-secondary small mb-0">Kein PDF – diese Anzeige wird über das Online-Formular der Stadt versendet (<a href="/versand?az=<%= r.aktenzeichen %>">/versand</a>).</div>
-          <% } %>
+          <%- include('../partials/admin-anzeige-fotos', { r, images: imagesByReport[r.id] || [] }) %>
+          <a class="small" href="/admin/anzeigen/<%= r.id %>">Einzelansicht ↗</a>
         </div>
       </div>
+      <% if (r.pdf_filename) { %>
+        <%# Formular-Städte: das PDF so, wie es ans Amt geht (Kartenseite, Fotos). %>
+        <details class="mt-3" open>
+          <summary class="small">PDF-Vorschau (so geht es ans Ordnungsamt)</summary>
+          <iframe src="/admin/anzeigen/<%= r.id %>/pdf" class="w-100 border rounded mt-2"
+                  style="height:min(80vh, 900px)" title="PDF <%= r.aktenzeichen %>" loading="lazy"></iframe>
+        </details>
+      <% } else { %>
+        <div class="alert alert-secondary small mt-3 mb-0">Kein PDF – diese Anzeige wird über das Online-Formular der Stadt versendet (<a href="/versand?az=<%= r.aktenzeichen %>">/versand</a>).</div>
+      <% } %>
     </div>
   </div>
 <% }) %>
+
+<% if (pending.length) { %>
+  <script src="/public/js/image-preview.js"></script>
+  <script src="/public/js/map-common.js"></script>
+  <script src="/public/js/admin-anzeige-map.js"></script>
+<% } %>
 
 <% if (unmatched.length) { %>
   <div class="card shadow-sm mb-4 border-warning" id="antworten">
@@ -191,7 +168,7 @@
           <tbody>
             <% for (const r of recent) { %>
               <tr>
-                <td><code class="small"><%= r.aktenzeichen %></code></td>
+                <td><a href="/admin/anzeigen/<%= r.id %>"><code class="small"><%= r.aktenzeichen %></code></a></td>
                 <td><code><%= r.kennzeichen %></code></td>
                 <td class="small"><%= r.city || '' %> <span class="badge <%= r.versand_art === 'portal' ? 'text-bg-info' : 'text-bg-light' %>"><%= r.versand_art === 'portal' ? 'Portal' : 'E-Mail' %></span></td>
                 <td class="small text-muted"><%= r.tatort %></td>

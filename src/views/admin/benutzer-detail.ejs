@@ -60,7 +60,7 @@ for (const r of reports) if (counts[r.status] !== undefined) counts[r.status]++
         <tbody>
           <% for (const r of reports) { %>
             <tr>
-              <td class="text-nowrap"><code class="small"><%= r.aktenzeichen || '—' %></code></td>
+              <td class="text-nowrap"><a href="/admin/anzeigen/<%= r.id %>"><code class="small"><%= r.aktenzeichen || '—' %></code></a></td>
               <td class="text-nowrap">
                 <% if (r.status === 'versendet') { %>
                   <%- h.statusBadge('versendet') %>

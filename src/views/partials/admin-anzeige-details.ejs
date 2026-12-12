@@ -1,0 +1,88 @@
+<%# Alle Angaben einer Anzeige für die Admin-Prüfung (admin/anzeigen.ejs,
+    admin/anzeige.ejs). r = Zeile aus ADMIN_REPORT_SELECT (routes/admin.ts),
+    versand = versandInfo(r). Leere Felder bewusst als „—“ statt ausgeblendet:
+    beim Prüfen soll sichtbar sein, dass etwas fehlt. %>
+<%
+const leer = '—'
+const fz = (v) => v ? v : leer
+const profilOk = !!(r.vorname && r.nachname && r.strasse && r.hausnummer && r.plz && r.ort)
+const lat = r.tatort_lat !== null && r.tatort_lat !== undefined ? Number(r.tatort_lat) : null
+const lon = r.tatort_lon !== null && r.tatort_lon !== undefined ? Number(r.tatort_lon) : null
+%>
+<dl class="row small mb-3 detail-list">
+  <dt class="col-sm-4">Kennzeichen</dt>
+  <dd class="col-sm-8">
+    <% if (r.kennzeichen) { %><%- h.plate(r.kennzeichen, r.kennzeichen_land) %><% } else { %><span class="text-danger">fehlt</span><% } %>
+    <span class="text-muted ms-1">Land: <%= r.kennzeichen_land || 'D' %></span>
+    <% if (r.kz_bestaetigt) { %><span class="badge text-bg-success ms-1">vom Nutzer bestätigt</span><% } %>
+  </dd>
+
+  <dt class="col-sm-4">Fahrzeugtyp</dt>
+  <dd class="col-sm-8"><%= fz(r.fahrzeug_typ) %></dd>
+  <dt class="col-sm-4">Marke / Modell</dt>
+  <dd class="col-sm-8"><%= fz(r.fahrzeug_marke) %> / <%= fz(r.fahrzeug_modell) %></dd>
+  <dt class="col-sm-4">Farbe</dt>
+  <dd class="col-sm-8"><%= fz(r.fahrzeug_farbe) %></dd>
+  <dt class="col-sm-4">Fahrzeug verlassen</dt>
+  <dd class="col-sm-8"><%= r.fahrzeug_verlassen === 1 ? 'Ja' : 'Nein' %></dd>
+
+  <dt class="col-sm-4">Tattag</dt>
+  <dd class="col-sm-8">
+    <%= h.tattage(r, { long: true }) %>
+    <% if (verjaehrung(r).verjaehrt) { %><span class="badge text-bg-danger ms-1">⌛ Verjährt</span><% } %>
+  </dd>
+  <dt class="col-sm-4">Tatzeit</dt>
+  <dd class="col-sm-8"><%= h.uhrzeit(r) ? h.uhrzeit(r) + ' Uhr' : leer %></dd>
+
+  <dt class="col-sm-4">Tatort</dt>
+  <dd class="col-sm-8">
+    <%= fz(r.tatort) %>
+    <% if (lat !== null && lon !== null) { %><br><span class="text-muted font-monospace"><%= lat.toFixed(6) %>, <%= lon.toFixed(6) %></span><% } else { %><br><span class="text-warning">keine Koordinaten</span><% } %>
+  </dd>
+
+  <dt class="col-sm-4">Verstoß</dt>
+  <dd class="col-sm-8">
+    <%= fz(r.verstoss_art) %>
+    <% if (r.verstoss_variante) { %><br><span class="text-muted">genauer: <%= r.verstoss_variante %></span><% } %>
+  </dd>
+  <dt class="col-sm-4">Beschreibung</dt>
+  <dd class="col-sm-8" style="white-space:pre-wrap"><%= fz(r.beschreibung) %></dd>
+  <dt class="col-sm-4">Behinderung</dt>
+  <dd class="col-sm-8">
+    <%= r.behinderung === 1 ? 'Ja' : 'Nein' %>
+    <% if (r.behinderung === 1 && r.behinderung_text) { %> – <%= r.behinderung_text %><% } %>
+  </dd>
+
+  <dt class="col-sm-4">Empfänger</dt>
+  <dd class="col-sm-8">
+    <%= versand.ordnungsamt %> (<%= versand.stadt %>)<br>
+    <span class="text-muted"><%= versand.weg %></span>
+  </dd>
+
+  <dt class="col-sm-4">Anzeigenerstatter</dt>
+  <dd class="col-sm-8">
+    <% if (!profilOk) { %><span class="text-danger">⚠️ Profil unvollständig</span><br><% } %>
+    <%= [r.anrede ? r.anrede.charAt(0).toUpperCase() + r.anrede.slice(1) : '', r.vorname, r.nachname].filter(Boolean).join(' ') || leer %><br>
+    <%= [r.strasse, r.hausnummer].filter(Boolean).join(' ') || leer %>, <%= [r.plz, r.ort].filter(Boolean).join(' ') || leer %><br>
+    <a href="/admin/benutzer/<%= r.user_id %>"><%= r.user_email %></a>
+    <% if (r.telefon) { %> · <%= r.telefon %><% } %>
+    <% if (r.anonymized_at) { %><span class="badge text-bg-secondary ms-1">Konto geschlossen</span><% } %>
+  </dd>
+
+  <dt class="col-sm-4">Angelegt</dt>
+  <dd class="col-sm-8"><%= r.angelegt_fmt || leer %></dd>
+  <dt class="col-sm-4">Eingereicht</dt>
+  <dd class="col-sm-8"><%= r.eingereicht_fmt || leer %></dd>
+  <% if (r.status !== 'eingereicht') { %>
+    <dt class="col-sm-4">Status</dt>
+    <dd class="col-sm-8">
+      <%- h.statusBadge(r.status) %>
+      <% if (r.versand_art) { %><span class="text-muted ms-1">(<%= r.versand_art %>)</span><% } %>
+      <% if (r.portal_vorgang_id) { %><br><span class="text-muted">Vorgangs-ID: <%= r.portal_vorgang_id %></span><% } %>
+    </dd>
+  <% } %>
+  <% if (r.ablehnung_grund) { %>
+    <dt class="col-sm-4">Zuletzt abgelehnt</dt>
+    <dd class="col-sm-8 text-danger" style="white-space:pre-wrap"><%= r.ablehnung_grund %></dd>
+  <% } %>
+</dl>
