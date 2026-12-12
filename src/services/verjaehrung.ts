@@ -20,10 +20,44 @@ function fristStadt(r: TatDaten): string | null {
 }
 
 /** Frist für die Stadt der Anzeige: Verjährung (3 Monate) oder die kürzere
- *  Annahmefrist der Stadt (Frankfurt/Wiesbaden-Portal: 2 Monate). */
+ *  Annahmefrist der Stadt (Wiesbaden/Hanau-Portal: 2 Monate). */
 export function fristMonate(city: unknown): number {
   const c = isCityId(city) ? CITIES[city] : undefined
   return c?.fristMonate && c.fristMonate < FRIST_MONATE ? c.fristMonate : FRIST_MONATE
+}
+
+/** Annahmefrist der Stadt in Tagen (Frankfurt-Portal: 30), sonst null. */
+export function fristTage(city: unknown): number | null {
+  const c = isCityId(city) ? CITIES[city] : undefined
+  return c?.fristTage || null
+}
+
+/** Erster Tag, an dem eine Tat vom Tag `tat` für die Stadt zu alt ist. */
+export function fristEnde(tat: Date, city: unknown): Date {
+  const tage = fristTage(city)
+  if (tage) return new Date(tat.getFullYear(), tat.getMonth(), tat.getDate() + tage)
+  const ab = new Date(tat.getFullYear(), tat.getMonth() + fristMonate(city), tat.getDate())
+  // Fehlt der entsprechende Tag (30.11. + 3 Monate), endet die Frist mit dem
+  // Monatsletzten (§ 188 Abs. 3 BGB) – verjährt also ab dem 1. des Folgemonats.
+  if (ab.getDate() !== tat.getDate()) ab.setDate(1)
+  return ab
+}
+
+/** Annahmefrist als Text („30 Tage", „zwei Monate"). */
+function fristText(city: unknown): string {
+  const tage = fristTage(city)
+  if (tage) return `${tage} Tage`
+  const m = fristMonate(city)
+  return m === 2 ? 'zwei Monate' : `${m} Monate`
+}
+
+/** Portal-Prüfung: Tattag (Beginn – danach fragt das Formular) außerhalb der
+ *  Annahmefrist der Stadt? Meldung für die Prüfliste, sonst null. */
+export function annahmeFristProblem(r: TatDaten, city: unknown, stadt: string, now = new Date()): string | null {
+  if (!fristTage(city) && fristMonate(city) >= FRIST_MONATE) return null
+  const tat = toDay(r.tattag as DateLike)
+  if (!tat) return null
+  return berlinTag(now) >= fristEnde(tat, city) ? `${stadt} nimmt nur Taten der letzten ${fristText(city)} an.` : null
 }
 /** Ab so vielen Resttagen wird vor der nahenden Verjährung gewarnt. */
 const WARN_TAGE = 14
@@ -58,30 +92,29 @@ function berlinTag(now: Date): Date {
 export function verjaehrtAb(r: TatDaten): Date | null {
   const tat = toDay(r.tattag_bis as DateLike) || toDay(r.tattag as DateLike)
   if (!tat) return null
-  const ab = new Date(tat.getFullYear(), tat.getMonth() + fristMonate(fristStadt(r)), tat.getDate())
-  // Fehlt der entsprechende Tag (30.11. + 3 Monate), endet die Frist mit dem
-  // Monatsletzten (§ 188 Abs. 3 BGB) – verjährt also ab dem 1. des Folgemonats.
-  if (ab.getDate() !== tat.getDate()) ab.setDate(1)
-  return ab
+  return fristEnde(tat, fristStadt(r))
 }
 
 export type VerjaehrungStatus = {
   verjaehrt: boolean; bald: boolean; ab: Date | null; restTage: number | null
-  /** 2 = Annahmefrist der Stadt, 3 = Verjährung; text für Hinweise. */
-  monate: number; text: string
+  /** 2 = Annahmefrist der Stadt, 3 = Verjährung; tage = Annahmefrist in Tagen
+   *  (hat Vorrang); annahme = kürzere Frist der Stadt statt Verjährung; text für Hinweise. */
+  monate: number; tage: number | null; annahme: boolean; text: string
 }
 
 export function verjaehrung(r: TatDaten, now = new Date()): VerjaehrungStatus {
   const ab = verjaehrtAb(r)
   const stadt = fristStadt(r)
   const monate = fristMonate(stadt)
-  const text = monate < FRIST_MONATE
-    ? `Die Tat liegt mehr als ${monate === 2 ? 'zwei' : monate} Monate zurück – ${(isCityId(stadt) && CITIES[stadt].name) || 'die Stadt'} nimmt sie nicht mehr an.`
+  const tage = fristTage(stadt)
+  const annahme = !!tage || monate < FRIST_MONATE
+  const text = annahme
+    ? `Die Tat ist zu alt – ${(isCityId(stadt) && CITIES[stadt].name) || 'die Stadt'} nimmt nur Taten der letzten ${fristText(stadt)} an.`
     : 'Die Tat liegt mehr als drei Monate zurück und ist verjährt.'
-  if (!ab) return { verjaehrt: false, bald: false, ab: null, restTage: null, monate, text }
+  if (!ab) return { verjaehrt: false, bald: false, ab: null, restTage: null, monate, tage, annahme, text }
   const heute = berlinTag(now)
   const restTage = Math.round((ab.getTime() - heute.getTime()) / 86_400_000)
-  return { verjaehrt: restTage <= 0, bald: restTage > 0 && restTage <= WARN_TAGE, ab, restTage, monate, text }
+  return { verjaehrt: restTage <= 0, bald: restTage > 0 && restTage <= WARN_TAGE, ab, restTage, monate, tage, annahme, text }
 }
 
 export function isVerjaehrt(r: TatDaten): boolean {

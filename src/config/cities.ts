@@ -68,8 +68,11 @@ export interface City {
    *  noch für Tatbestände an, die das Portal nicht kennt. */
   portal?: 'ekom21-ffm' | 'ekom21-wi' | 'ekom21-hu' | 'civento-mz' | 'intelliform-hh'
   /** Annahmefrist der Stadt in Monaten, wenn kürzer als die Verjährung (3) –
-   *  das ekom21-Portal nimmt nur Taten der letzten zwei Monate an. */
+   *  das ekom21-Portal (Wiesbaden, Hanau) nimmt nur Taten der letzten zwei Monate an. */
   fristMonate?: number
+  /** Annahmefrist in Tagen; hat Vorrang vor fristMonate. Ab Tattag + fristTage
+   *  gilt die Tat als zu alt (services/verjaehrung.ts fristEnde). */
+  fristTage?: number
   /** Weitere Ortsnamen aus districts.csv, die zu dieser Stadt gehören
    *  (Wiesbaden: „Mainz-Kastel", „Mainz-Kostheim" – rechtsrheinisch, aber Wiesbaden). */
   aliases?: string[]
@@ -96,7 +99,11 @@ export const CITIES: Record<string, City> = {
     // der Mailweg zurückkommt. Solange `portal` gesetzt ist, wird kein PDF erzeugt.
     pdfForm: 'formular.pdf',
     portal: 'ekom21-ffm',
-    fristMonate: 2,
+    // Seit 12/2026 meldet das Portal „Der Tattag … liegt mehr als 30 Tage
+    // zurück … Bitte brechen Sie Ihre Eingabe hier ab" (OWiA-890506, Tat vor
+    // 40 Tagen). Ob Tag 30 selbst noch durchgeht, ist ungetestet – vorsichtig
+    // gilt er schon als zu alt (wie früher bei der Zwei-Monats-Grenze).
+    fristTage: 30,
     geo: {
       scope: 'ffm',
       bbox: '8.45,50.00,8.81,50.24',

@@ -1935,9 +1935,13 @@
       const tat = parse(bis && bis.value) || parse(von.value)
       let rest = null
       if (tat) {
-        // Monate: Verjährung (3) oder kürzere Annahmefrist der Stadt (edit.ejs).
-        const ab = new Date(tat.getFullYear(), tat.getMonth() + (Number(hint.dataset.monate) || 3), tat.getDate())
-        if (ab.getDate() !== tat.getDate()) ab.setDate(1)
+        // Annahmefrist in Tagen (Frankfurt) oder Monate: Verjährung (3) bzw.
+        // kürzere Frist der Stadt (edit.ejs) – wie fristEnde in services/verjaehrung.ts.
+        const tage = Number(hint.dataset.tage) || 0
+        const ab = tage
+          ? new Date(tat.getFullYear(), tat.getMonth(), tat.getDate() + tage)
+          : new Date(tat.getFullYear(), tat.getMonth() + (Number(hint.dataset.monate) || 3), tat.getDate())
+        if (!tage && ab.getDate() !== tat.getDate()) ab.setDate(1)
         const n = new Date()
         rest = Math.round((ab - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000)
       }
@@ -1947,7 +1951,7 @@
       box.className = 'alert ' + (verjaehrt ? 'alert-danger' : 'alert-warning') + ' py-2 px-3 small mb-0'
       box.textContent = verjaehrt
         ? '⌛ ' + (hint.dataset.text || 'Die Tat liegt mehr als drei Monate zurück und ist verjährt.') + ' Einreichen ist nicht mehr möglich.'
-        : bald ? '⏳ ' + (Number(hint.dataset.monate) < 3 ? 'Frist endet' : 'Verjährt') + ' in ' + rest + ' Tag' + (rest === 1 ? '' : 'en') + ' – bitte bald einreichen.' : ''
+        : bald ? '⏳ ' + (Number(hint.dataset.tage) || Number(hint.dataset.monate) < 3 ? 'Frist endet' : 'Verjährt') + ' in ' + rest + ' Tag' + (rest === 1 ? '' : 'en') + ' – bitte bald einreichen.' : ''
       if (btn) {
         btn.disabled = verjaehrt
         btn.title = verjaehrt ? 'Verjährt – Einreichen nicht mehr möglich' : ''

@@ -54,7 +54,7 @@ const ffm: PortalAdapter = {
 const hu: PortalAdapter = {
   ...ffm,
   id: 'ekom21-hu',
-  problem: (r) => portalProblem(r, 'Hanau'),
+  problem: (r) => portalProblem(r, 'Hanau', 'hanau'),
   heuteErlaubt: true,
   payload: (r, u, f) => {
     if (!u.email) throw new PortalDatenFehler('Hanau verlangt eine E-Mail-Adresse.')

@@ -63,7 +63,7 @@ Besonderheiten je Stadt (Adapter in `src/services/portale.ts`):
 
 | Stadt | Formular | Fristen | Besonderes |
 |---|---|---|---|
-| Frankfurt | ekom21 (`oe=…FFOrdA`) | max. 2 Monate, heute erlaubt | Tatbestand-Baum, Variante Pflicht, unbekannte Tatbestände nicht versendbar |
+| Frankfurt | ekom21 (`oe=…FFOrdA`) | max. 30 Tage (seit 12/2026; Tag 30 vorsichtshalber gesperrt), heute erlaubt | Tatbestand-Baum, Variante Pflicht, unbekannte Tatbestände nicht versendbar |
 | Wiesbaden | ekom21 (`oe=…WIOrdA`) | max. 2 Monate | eine Ebene, sonst „Sonstiges" + Beschreibung; E-Mail Pflicht; Feld „Ergänzende Angaben" |
 | Hanau | ekom21 (wie Frankfurt) | max. 2 Monate, heute erlaubt | gleicher Tatbestand-Baum wie Frankfurt; E-Mail Pflicht |
 | Mainz | civento RLP | – | Art × 11 Rubriken + Freitext, Telefon Pflicht, max. 3 Fotos, Tatort in Feldern |

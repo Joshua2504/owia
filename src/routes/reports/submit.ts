@@ -302,7 +302,7 @@ export async function submitProblems(
   if (report.verstoss_art) {
     const p = await portalProblemFuer(report, report.city, userId)
     // Abgelaufene Annahmefrist meldet schon „verjaehrt" (gleicher Grund).
-    if (p && !(vjStatus.verjaehrt && /zwei Monate/.test(p))) problems.push({ kind: 'variante', message: p })
+    if (p && !(vjStatus.verjaehrt && /nimmt nur Taten der letzten/.test(p))) problems.push({ kind: 'variante', message: p })
   }
   // Ungeprüfte Fotos stehen schon unter 'photos' (countUncheckedImages).
   const dritte = await drittProblem(report, { ungeprueftIgnorieren: true })

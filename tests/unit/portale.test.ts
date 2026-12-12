@@ -202,8 +202,10 @@ test('Hanau-Portal: Frankfurter Formular, E-Mail Pflicht, heute erlaubt, 2-Monat
   // Der kalendermäßig entsprechende Tag vor zwei Monaten ist schon zu alt
   // (Portal lehnt am 14.10. den 14.08. ab, nimmt den 15.08.).
   const iso = (d: Date) => d.toISOString().slice(0, 10)
-  const grenze = new Date(berlinHeute()); grenze.setMonth(grenze.getMonth() - 2)
-  const danach = new Date(grenze); danach.setDate(danach.getDate() + 1)
+  // UTC-Methoden: setMonth/setDate in Ortszeit verschieben das Datum über die
+  // Zeitumstellung hinweg um einen Tag (toISOString ist UTC).
+  const grenze = new Date(berlinHeute()); grenze.setUTCMonth(grenze.getUTCMonth() - 2)
+  const danach = new Date(grenze); danach.setUTCDate(danach.getUTCDate() + 1)
   assert.equal(hu.problem({ ...r, tattag: iso(grenze) }), 'Hanau nimmt nur Taten der letzten zwei Monate an.')
   assert.equal(hu.problem({ ...r, tattag: iso(danach) }), null)
 })
@@ -245,4 +247,23 @@ test('Hamburg-Portal: Tatvorwürfe, Kennzeichen, Tatort, Payload', async () => {
   assert.deepEqual(hhFotos([1, 2, 3, 4]), { uebersicht: [2, 1, 3], fahrzeug: [] }, 'höchstens 3, Fahrzeugfoto zuerst')
   assert.equal(portalFuer('hamburg')!.id, 'intelliform-hh')
   assert.equal(getCity('hamburg').mail, undefined, 'Hamburg läuft übers Portal, nicht per Mail')
+})
+
+test('Frankfurt-Portal: Annahmefrist 30 Tage (Tag 30 schon zu alt), Hanau weiter zwei Monate', async () => {
+  const { portalProblem, berlinHeute } = await import('../../src/services/portalFfm')
+  const { verjaehrung } = await import('../../src/services/verjaehrung')
+  const vor = (tage: number) => { const d = new Date(berlinHeute()); d.setUTCDate(d.getUTCDate() - tage); return d.toISOString().slice(0, 10) }
+  const r = { verstoss_art: '', kennzeichen_land: 'D' }
+  assert.equal(portalProblem({ ...r, tattag: vor(29) }), null)
+  assert.equal(portalProblem({ ...r, tattag: vor(30) }), 'Frankfurt nimmt nur Taten der letzten 30 Tage an.')
+  assert.equal(portalProblem({ ...r, tattag: vor(40) }), 'Frankfurt nimmt nur Taten der letzten 30 Tage an.')
+  // Hanau (gleiches Formular) bleibt bei zwei Monaten.
+  assert.equal(portalProblem({ ...r, tattag: vor(40) }, 'Hanau', 'hanau'), null)
+  // Fristanzeige/Einreichen-Sperre rechnet genauso.
+  const ffm = { city: 'frankfurt', tatort: 'Zeil 1, 60313 Frankfurt am Main' }
+  assert.equal(verjaehrung({ ...ffm, tattag: vor(29) }).verjaehrt, false)
+  assert.equal(verjaehrung({ ...ffm, tattag: vor(29) }).restTage, 1)
+  assert.equal(verjaehrung({ ...ffm, tattag: vor(30) }).verjaehrt, true)
+  assert.equal(verjaehrung({ ...ffm, tattag: vor(30) }).annahme, true)
+  assert.match(verjaehrung({ ...ffm, tattag: vor(30) }).text, /letzten 30 Tage/)
 })

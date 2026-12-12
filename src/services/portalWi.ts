@@ -10,7 +10,7 @@
 import mysql from 'mysql2/promise'
 import { portalAnrede } from '../config/person'
 import { fahrzeugTyp, portalMarke, KENNZEICHEN_LAENDER } from '../config/fahrzeug'
-import { verstossText, portalTatzeit, ddmmyyyy, PortalDatenFehler, verstossVarianten, zweiMonateProblem } from './portalFfm'
+import { verstossText, portalTatzeit, ddmmyyyy, PortalDatenFehler, verstossVarianten, fristProblem } from './portalFfm'
 
 type Ziel = { gruppe: string; satz: string[] }
 
@@ -70,7 +70,7 @@ export function wiTatbestand(label: string | null | undefined, variante?: string
 }
 
 export function wiProblem(r: Record<string, any>): string | null {
-  const frist = zweiMonateProblem(r, 'Wiesbaden')
+  const frist = fristProblem(r, 'wiesbaden', 'Wiesbaden')
   if (frist) return frist
   if (r.kennzeichen_land && !KENNZEICHEN_LAENDER[String(r.kennzeichen_land).toUpperCase()]) {
     return `Das Länderkennzeichen „${r.kennzeichen_land}" kennt das Portal der Stadt nicht.`

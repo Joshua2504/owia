@@ -22,6 +22,7 @@ import { tbnrAusLabel, VERSTOESSE } from '../config/verstoss'
 import { portalAnrede } from '../config/person'
 import { fahrzeugTyp, portalMarke, KENNZEICHEN_LAENDER, istVersicherungskennzeichen } from '../config/fahrzeug'
 import { hhmm, localIsoDate } from '../utils/format'
+import { annahmeFristProblem } from './verjaehrung'
 
 export type PathEl = { pick?: string[]; ask?: string[]; optional?: boolean; hint?: string; manual?: boolean }
 
@@ -377,17 +378,13 @@ export function berlinHeute(): string {
 }
 
 /** Was dem Portal-Versand fehlt (Prüfliste vor dem Einreichen); `null` = passt. */
-/** ekom21 (Frankfurt, Wiesbaden, Hanau) nimmt nur Taten der letzten zwei Monate
- *  an – ältere lassen sich im Formular nicht absenden. Der kalendermäßig
- *  entsprechende Tag zählt schon nicht mehr (Trockenläufe 14.10.2026 in
- *  Frankfurt und Hanau: 14.08. abgelehnt, 15.08. angenommen; passt zu
- *  verjaehrtAb mit fristMonate 2). */
-export function zweiMonateProblem(r: Record<string, any>, stadt: string): string | null {
-  const tag = isoOf(r.tattag)
-  if (!tag) return null
-  const grenze = new Date(berlinHeute())
-  grenze.setMonth(grenze.getMonth() - 2)
-  return tag <= grenze.toISOString().slice(0, 10) ? `${stadt} nimmt nur Taten der letzten zwei Monate an.` : null
+/** ekom21 nimmt nur Taten innerhalb der Annahmefrist der Stadt an – ältere
+ *  lassen sich im Formular nicht absenden. Wiesbaden/Hanau: zwei Monate, der
+ *  kalendermäßig entsprechende Tag zählt schon nicht mehr (Trockenläufe
+ *  14.10.2026: 14.08. abgelehnt, 15.08. angenommen). Frankfurt seit 12/2026:
+ *  30 Tage (config/cities.ts fristTage). Rechnung: services/verjaehrung.ts. */
+export function fristProblem(r: Record<string, any>, cityId: string, stadt: string): string | null {
+  return annahmeFristProblem(r, cityId, stadt)
 }
 
 /** Versicherungskennzeichen (deutsch) nimmt das Frankfurter Portal nur bei
@@ -405,8 +402,8 @@ export function portalFahrzeugTyp(r: Record<string, any>): string {
   return deutschesVk(r) && typ === 'Leichtkraftfahrzeug' ? 'Leichtkraftrad' : typ
 }
 
-export function portalProblem(r: Record<string, any>, stadt = 'Frankfurt'): string | null {
-  const frist = zweiMonateProblem(r, stadt)
+export function portalProblem(r: Record<string, any>, stadt = 'Frankfurt', cityId = 'frankfurt'): string | null {
+  const frist = fristProblem(r, cityId, stadt)
   if (frist) return frist
   // Tatbestände ohne Portal-Eintrag sind bewusst nicht versendbar (Nutzer-
   // entscheidung 10/2026 – kein Ausweichen auf Mail mit PDF).
