@@ -332,11 +332,30 @@ export async function uploadedCounts(page) {
   return [...t.matchAll(/hochgeladen:\s*(\d+|keine)/gi)].map((m) => (m[1] === 'keine' ? 0 : Number(m[1])))
 }
 
+/** Zähler „hochgeladen: N" des Upload-Bereichs, zu dem `btn` gehört: vom
+ *  Button aufwärts bis zum ersten Vorfahren mit genau einem Zähler. null, wenn
+ *  sich keiner eindeutig zuordnen lässt. */
+async function sectionCount(btn) {
+  return btn.evaluate((el) => {
+    for (let n = el.parentElement; n; n = n.parentElement) {
+      const m = [...(n.innerText || '').matchAll(/hochgeladen:\s*(\d+|keine)/gi)]
+      if (m.length === 1) return m[0][1] === 'keine' ? 0 : Number(m[0][1])
+      if (m.length > 1) return null
+    }
+    return null
+  }, null, { timeout: 5000 }).catch(() => null)
+}
+
+/** Dateien in den Upload-Bereich `sectionLabel` hochladen. Gezählt wird im
+ *  Bereich des Buttons; `index` (Position auf der Seite) nur als Rückfall –
+ *  Frankfurt hat im Dezember 2026 die Reihenfolge Übersicht/Fahrzeug
+ *  vertauscht, der Positionszähler las dann den falschen (leeren) Bereich. */
 export async function uploadSection(run, page, index, sectionLabel, files) {
   if (!files.length) return
-  const have = (await uploadedCounts(page))[index] || 0
-  if (have >= files.length) return
   const btn = page.getByRole('button', { name: new RegExp(`${escapeRe(sectionLabel)}.*Hochladen`) })
+  const count = async () => (await sectionCount(btn)) ?? ((await uploadedCounts(page))[index] || 0)
+  const have = await count()
+  if (have >= files.length) return
   await btn.scrollIntoViewIfNeeded().catch(() => {})
   const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), btn.click()])
   await chooser.setFiles(chooser.isMultiple() ? files : files.slice(0, 1))
@@ -344,7 +363,7 @@ export async function uploadSection(run, page, index, sectionLabel, files) {
   const until = Date.now() + 120000
   while (Date.now() < until) {
     await sleep(800)
-    const n = (await uploadedCounts(page))[index] || 0
+    const n = await count()
     if (n >= files.length && !(await isBusy(page))) {
       run.log(`${sectionLabel}: ${n} hochgeladen`)
       return
