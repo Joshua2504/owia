@@ -2175,7 +2175,10 @@ html { -webkit-tap-highlight-color: transparent; }
   .form-check:not(.form-switch) { min-height: 1.75rem; padding-left: 2.1em; }
   .form-check:not(.form-switch) > .form-check-input { width: 1.4em; height: 1.4em; margin-top: 0; margin-left: -2.1em; }
   .form-check:not(.form-switch) > .form-check-label { padding-top: .1em; }
-  .form-switch .form-check-input { width: 2.6em; height: 1.4em; margin-top: 0; }
+  /* Breiterer Schalter braucht mehr Einzug – sonst stand er über statt neben
+     dem Text (Einstellungen „Kopie an mich"). */
+  .form-switch { padding-left: 3.3em; }
+  .form-switch .form-check-input { width: 2.6em; height: 1.4em; margin-top: .05em; margin-left: -3.3em; }
 }
 
 /* --- Ratgeber/SEO auf dem Handy ------------------------------------------- */
@@ -2256,4 +2259,105 @@ body.is-embed .nav-progress, body.is-bare .nav-progress { top: 0; }
 @media (max-width: 767.98px) {
   .photo-edit-strip-actions { flex-direction: row; margin: 0; flex: 0 0 auto; }
   .photo-edit-strip-actions .btn { width: auto; white-space: nowrap; }
+}
+
+/* --- Handy-Runde 3 (12/2026) ---------------------------------------------- */
+
+/* Anzeigen-Liste: Entwurfs-Karte kompakter. Vorher stand jede Zelle in einer
+   eigenen Flex-Reihe (Kopf 63 px, Status darunter, Aktionen als eigene Zeile)
+   – eine Karte war ~420 px hoch, am Handy passten 1½ auf den Schirm. Jetzt
+   ein Raster: Kopf (Auswahl · Aktenzeichen · Status), Fotos, Zusammenfassung
+   mit Pfeil statt eigener „Angaben bearbeiten"-Zeile. Ohne „Prüfen" (z. B.
+   Frist abgelaufen) stehen ✏️/🗑 neben den Fotos statt in einer eigenen Reihe. */
+@media (max-width: 767.98px) {
+  .report-table > tbody > tr[data-drop-az] {
+    display: grid;
+    /* Aktenzeichen in voller Länge; die Status-Badges umbrechen bei Bedarf. */
+    grid-template-columns: auto max-content minmax(0, 1fr);
+    grid-template-areas: "select az status" "photos photos photos" "summary summary summary" "actions actions actions";
+    gap: .45rem .5rem; align-items: center; padding: .55rem .75rem .7rem;
+  }
+  /* Inline-Felder nur aufgeklappt – zugeklappt kosteten ihre leeren
+     Rasterzeilen je einen Zeilenabstand. */
+  .report-table > tbody > tr[data-drop-az].is-open {
+    grid-template-areas: "select az status" "photos photos photos" "summary summary summary" "plate plate plate" "time time time" "place place place" "offense offense offense" "actions actions actions";
+  }
+  .report-table > tbody > tr[data-drop-az] > td { min-width: 0; }
+  .report-table tr[data-drop-az] .cell-select { grid-area: select; margin: -.35rem -.3rem -.35rem -.55rem; }
+  .report-table tr[data-drop-az] .cell-select .report-checkbox-target { min-height: 40px; min-width: 40px; }
+  .report-table tr[data-drop-az] .cell-select .form-check-input { width: 1.3rem; height: 1.3rem; }
+  .report-table tr[data-drop-az] .cell-az { grid-area: az; }
+  .report-table tr[data-drop-az] .cell-status { grid-area: status; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .25rem; text-align: right; }
+  .report-table tr[data-drop-az] .cell-photos { grid-area: photos; }
+  .report-table tr[data-drop-az] .cell-summary { grid-area: summary; }
+  .report-table tr[data-drop-az] .cell-plate { grid-area: plate; }
+  .report-table tr[data-drop-az] .cell-time { grid-area: time; }
+  .report-table tr[data-drop-az] .cell-place { grid-area: place; }
+  .report-table tr[data-drop-az] .cell-offense { grid-area: offense; }
+  .report-table tr[data-drop-az] .cell-actions { grid-area: actions; }
+  .report-table tr[data-drop-az] .cell-actions > div { margin-top: 0; }
+  .report-table tr[data-drop-az] .cell-actions .btn { min-height: 2.5rem; padding-top: .35rem; padding-bottom: .35rem; }
+  .report-table tr[data-drop-az] .report-photos .report-thumb { width: 6.5rem; height: 4.875rem; }
+  /* Kein „Prüfen" → Aktionen senkrecht rechts neben dem Fotostreifen. */
+  .report-table tr[data-drop-az]:not(:has([data-review-photos])):has(.cell-photos:not(.cell-empty)) {
+    grid-template-areas: "select az status" "photos photos actions" "summary summary summary";
+  }
+  .report-table tr[data-drop-az].is-open:not(:has([data-review-photos])):has(.cell-photos:not(.cell-empty)) {
+    grid-template-areas: "select az status" "photos photos actions" "summary summary summary" "plate plate plate" "time time time" "place place place" "offense offense offense";
+  }
+  .report-table tr[data-drop-az]:not(:has([data-review-photos])):has(.cell-photos:not(.cell-empty)) .cell-actions > div { flex-direction: column; justify-content: center; }
+  .report-table tr[data-drop-az]:not(:has([data-review-photos])):has(.cell-photos:not(.cell-empty)) .cell-actions > div > * { flex: 0 0 auto; }
+  .report-table tr[data-drop-az]:not(:has([data-review-photos])):has(.cell-photos:not(.cell-empty)) .cell-actions .btn { width: 2.75rem; }
+  .report-table tr[data-drop-az]:not(:has([data-review-photos])):has(.cell-photos:not(.cell-empty)) .report-photos { margin-right: 0; padding-right: 0; }
+  /* Zusammenfassung: Pfeil rechts statt eigener Zeile „Angaben bearbeiten". */
+  .draft-summary { position: relative; padding-right: 2rem; gap: .2rem; }
+  .draft-summary-more { position: absolute; right: .55rem; top: 50%; transform: translateY(-50%); margin: 0; }
+  .draft-summary-open, tr:not(.is-open) .draft-summary-close { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tr.is-open .draft-summary { padding-right: .75rem; }
+  tr.is-open .draft-summary-more { position: static; transform: none; }
+}
+
+/* Foto-Dialog am Handy: „+ Fotos"/„Duplizieren" passten nicht in die 76-px-Kachel
+   („uplizier"). Zweizeilig und kleiner. */
+@media (max-width: 767.98px) {
+  .photo-edit-add {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: .75rem; line-height: 1.15; white-space: normal; hyphens: manual; padding: .25rem; color: #ddd;
+  }
+}
+
+/* Detailliste (Detailseite, Admin): lange Beschriftungen trennen statt mitten
+   im Wort umzubrechen („Anzeigenerstatt-er"). */
+.detail-list > dt { hyphens: auto; }
+
+/* Tabellen-Karten: abgeschnittene Texte (.text-truncate) brauchen im Flex-Wert min-width 0. */
+@media (max-width: 767.98px) {
+  .table-stack > tbody > tr > td > .text-truncate { min-width: 0; }
+}
+
+/* Admin-Prüfung: nicht zugeordnete Antworten am Handy als Block – Betreff und
+   „Details" lagen vorher rechts außerhalb des Bildschirms. */
+@media (max-width: 767.98px) {
+  .reply-table thead { display: none; }
+  .reply-table, .reply-table > tbody { display: block; }
+  .reply-table > tbody > tr.reply-row {
+    display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto auto;
+    grid-template-areas: "check date att more" "check from from from" "check subj subj subj";
+    gap: .1rem .5rem; padding: .5rem 0; border-bottom: 1px solid var(--bs-border-color-translucent);
+  }
+  .reply-table > tbody > tr.reply-row[hidden] { display: none; }
+  .reply-table > tbody > tr.reply-row > td { display: block; padding: 0; border: 0; max-width: none !important; }
+  .reply-table .reply-cell-check { grid-area: check; align-self: center; }
+  .reply-table .reply-cell-date { grid-area: date; }
+  .reply-table .reply-cell-att { grid-area: att; }
+  .reply-table .reply-cell-more { grid-area: more; }
+  .reply-table .reply-cell-more .btn { min-height: 2rem; padding: 0 .25rem !important; }
+  .reply-table .reply-cell-from { grid-area: from; }
+  .reply-table .reply-cell-subj { grid-area: subj; font-weight: 500; }
+  .reply-table > tbody > tr.collapse.show { display: block; }
+  .reply-table > tbody > tr.collapse > td { display: block; }
+}
+@media (max-width: 767.98px) {
+  /* Live-Versand ohne Lauf: Platzhalter flach, die Warteschlange darunter bleibt sichtbar. */
+  .versand-screen-empty { padding: 1.25rem 1rem; }
 }

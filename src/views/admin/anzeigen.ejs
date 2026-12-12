@@ -118,7 +118,8 @@
         </div>
       </form>
       <div class="table-responsive" style="max-height:70vh; overflow-y:auto">
-        <table class="table table-sm table-hover align-middle mb-0 small">
+        <%# .reply-table: am Handy je Antwort ein Block mit Betreff und „Details" (app.css). %>
+        <table class="table table-sm table-hover align-middle mb-0 small reply-table">
           <thead class="sticky-top bg-body">
             <tr>
               <th style="width:2rem"><input type="checkbox" class="form-check-input" id="reply-all" title="Alle sichtbaren"></th>
@@ -128,12 +129,12 @@
           <tbody>
             <% for (const m of unmatched) { %>
               <tr class="reply-row" data-search="<%= ((m.from_address || '') + ' ' + (m.subject || '')).toLowerCase() %>">
-                <td><input type="checkbox" class="form-check-input reply-check" name="ids" value="<%= m.id %>" form="reply-bulk-form"></td>
-                <td class="text-nowrap text-muted"><%= m.received_at ? new Date(m.received_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '' %></td>
-                <td class="text-truncate" style="max-width:16rem"><%= m.from_address || 'Unbekannt' %></td>
-                <td class="text-truncate" style="max-width:28rem"><%= m.subject || '(kein Betreff)' %></td>
-                <td class="text-end text-muted"><%= m.attachment_count || '' %></td>
-                <td class="text-end"><button type="button" class="btn btn-sm btn-link p-0" data-bs-toggle="collapse" data-bs-target="#reply-<%= m.id %>">Details</button></td>
+                <td class="reply-cell-check"><input type="checkbox" class="form-check-input reply-check" name="ids" value="<%= m.id %>" form="reply-bulk-form"></td>
+                <td class="text-nowrap text-muted reply-cell-date"><%= m.received_at ? new Date(m.received_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '' %></td>
+                <td class="text-truncate reply-cell-from" style="max-width:16rem"><%= m.from_address || 'Unbekannt' %></td>
+                <td class="text-truncate reply-cell-subj" style="max-width:28rem"><%= m.subject || '(kein Betreff)' %></td>
+                <td class="text-end text-muted reply-cell-att"><%= m.attachment_count || '' %></td>
+                <td class="text-end reply-cell-more"><button type="button" class="btn btn-sm btn-link p-0" data-bs-toggle="collapse" data-bs-target="#reply-<%= m.id %>">Details</button></td>
               </tr>
               <tr class="collapse" id="reply-<%= m.id %>">
                 <td colspan="6" class="bg-body-tertiary">
@@ -164,15 +165,15 @@
     <div class="card-body">
       <h5 class="card-title mb-3">Zuletzt verschickt</h5>
       <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0">
+        <table class="table table-sm align-middle mb-0 table-stack">
           <tbody>
             <% for (const r of recent) { %>
               <tr>
                 <td><a href="/admin/anzeigen/<%= r.id %>"><code class="small"><%= r.aktenzeichen %></code></a></td>
-                <td><code><%= r.kennzeichen %></code></td>
-                <td class="small"><%= r.city || '' %> <span class="badge <%= r.versand_art === 'portal' ? 'text-bg-info' : 'text-bg-light' %>"><%= r.versand_art === 'portal' ? 'Portal' : 'E-Mail' %></span></td>
-                <td class="small text-muted"><%= r.tatort %></td>
-                <td class="small text-muted"><%= r.user_email %></td>
+                <td data-label="Kennzeichen"><code><%= r.kennzeichen %></code></td>
+                <td class="small" data-label="Versand"><%= r.city || '' %> <span class="badge <%= r.versand_art === 'portal' ? 'text-bg-info' : 'text-bg-light' %>"><%= r.versand_art === 'portal' ? 'Portal' : 'E-Mail' %></span></td>
+                <td class="small text-muted" data-label="Tatort"><%= r.tatort %></td>
+                <td class="small text-muted" data-label="Nutzer"><%= r.user_email %></td>
                 <td class="text-end">
                   <% if (r.pdf_filename) { %><a class="btn btn-sm btn-outline-secondary" href="/admin/anzeigen/<%= r.id %>/pdf" target="_blank" rel="noopener">PDF</a><% } %>
                 </td>

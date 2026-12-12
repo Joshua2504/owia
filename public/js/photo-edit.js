@@ -876,7 +876,9 @@
       add.setAttribute('data-act', 'add-photos')
       add.title = 'Weitere Fotos zu dieser Anzeige hinzufügen'
       strip.appendChild(add)
-      var dup = el('button', 'photo-edit-tile photo-edit-add', '⧉ Duplizieren')
+      // 📑 statt ⧉: das Zeichen fehlt in vielen Handy-Schriften (leeres Kästchen);
+      // weiches Trennzeichen für die schmale Kachel am Handy (app.css).
+      var dup = el('button', 'photo-edit-tile photo-edit-add', '📑 Dupli\u00ADzieren')
       dup.type = 'button'
       dup.setAttribute('data-act', 'dup-photo')
       dup.title = 'Aktuelles Foto kopieren – z. B. um die Kopie als Nahaufnahme zuzuschneiden'

@@ -44,7 +44,8 @@ for (const r of reports) if (counts[r.status] !== undefined) counts[r.status]++
     <div class="card-body text-muted small">Keine Anzeigen vorhanden.</div>
   <% } else { %>
     <div class="table-responsive">
-      <table class="table table-sm table-hover align-middle mb-0">
+      <%# .table-stack: am Handy je Anzeige eine Karte (app.css). %>
+      <table class="table table-sm table-hover align-middle mb-0 table-stack">
         <thead class="table-light">
           <tr>
             <th>Aktenzeichen</th>
@@ -61,7 +62,7 @@ for (const r of reports) if (counts[r.status] !== undefined) counts[r.status]++
           <% for (const r of reports) { %>
             <tr>
               <td class="text-nowrap"><a href="/admin/anzeigen/<%= r.id %>"><code class="small"><%= r.aktenzeichen || '—' %></code></a></td>
-              <td class="text-nowrap">
+              <td class="text-nowrap" data-label="Status">
                 <% if (r.status === 'versendet') { %>
                   <%- h.statusBadge('versendet') %>
                 <% } else if (r.status === 'eingereicht') { %>
@@ -77,14 +78,14 @@ for (const r of reports) if (counts[r.status] !== undefined) counts[r.status]++
                   <span class="badge text-bg-primary" title="Antworten des Ordnungsamts">📨 <%= r.reply_count %></span>
                 <% } %>
               </td>
-              <td class="text-nowrap">
+              <td class="text-nowrap" data-label="Kennzeichen">
                 <%- h.plate(r.kennzeichen, r.kennzeichen_land) %>
               </td>
-              <td class="text-nowrap"><%= r.tattag_fmt || '—' %><% if (r.von_fmt) { %> <span class="text-muted small"><%= r.von_fmt %></span><% } %></td>
-              <td class="small mw-cell"><div class="text-truncate" title="<%= r.tatort || '' %>"><%= r.tatort || '—' %></div></td>
-              <td class="small mw-cell"><div class="text-truncate" title="<%= r.verstoss_art || '' %>"><%= r.verstoss_art || '—' %></div></td>
-              <td class="text-end"><%= Number(r.image_count) || 0 %></td>
-              <td class="text-nowrap"><%= r.created_fmt || '—' %></td>
+              <td class="text-nowrap" data-label="Tattag"><span><%= r.tattag_fmt || '—' %><% if (r.von_fmt) { %> <span class="text-muted small"><%= r.von_fmt %></span><% } %></span></td>
+              <td class="small mw-cell" data-label="Tatort"><div class="text-truncate" title="<%= r.tatort || '' %>"><%= r.tatort || '—' %></div></td>
+              <td class="small mw-cell" data-label="Verstoß"><div class="text-truncate" title="<%= r.verstoss_art || '' %>"><%= r.verstoss_art || '—' %></div></td>
+              <td class="text-end" data-label="Fotos"><%= Number(r.image_count) || 0 %></td>
+              <td class="text-nowrap" data-label="Angelegt"><%= r.created_fmt || '—' %></td>
             </tr>
           <% } %>
         </tbody>
